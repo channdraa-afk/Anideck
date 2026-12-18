@@ -5,6 +5,7 @@ import {
   Pause,
   FastForward,
   Rewind,
+  SkipForward,
   CheckCircle2,
   Clock,
   FolderOpen,
@@ -34,6 +35,14 @@ import {
   Minus,
 } from 'lucide-react';
 import { TactileButton } from './components/TactileButton';
+import {
+  deduplicateJikanParts,
+  formatDiskSize,
+  formatTime,
+  getMainEpisodes,
+  normalizeTitle,
+  parseSafeInt,
+} from './lib/format';
 import type {
   AnimeEntry,
   EpisodeFile,
@@ -42,43 +51,8 @@ import type {
   SceneBookmark,
 } from './types/anime';
 
-function formatTime(totalSeconds: number): string {
-  if (!totalSeconds || totalSeconds < 0) return '00:00';
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function formatDiskSize(sizeMB?: number): string {
-  if (!sizeMB || sizeMB <= 0) return '0 MB';
-  if (sizeMB >= 1024) {
-    return `${(sizeMB / 1024).toFixed(2)} GB`;
-  }
-  return `${Math.round(sizeMB)} MB`;
-}
-
-function normalizeTitle(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-// Deduplicate Jikan search results so split parts (Part 2, Cour 2, OVA) don't clutter search
-function deduplicateJikanParts(items: JikanAnimeItem[]): JikanAnimeItem[] {
-  const seenBase = new Set<string>();
-  const clean: JikanAnimeItem[] = [];
-
-  for (const item of items) {
-    const title = item.title_english || item.title || '';
-    const baseKey = title
-      .toLowerCase()
-      .replace(/part\s*\d+|cour\s*\d+|2nd\s*season|3rd\s*season|season\s*\d+|ova|special/gi, '')
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 16);
-
-    if (!baseKey || seenBase.has(baseKey)) continue;
-    seenBase.add(baseKey);
-    clean.push(item);
-  }
-  return clean;
+function getRecencyKey(anime: AnimeEntry): string {
+  return anime.lastWatchedAt || anime.startedAt || '';
 }
 
 export function App() {
@@ -98,8 +72,10 @@ export function App() {
     fileName: null,
     seconds: 0,
     duration: 1420,
+    paused: false,
   });
   const [loading, setLoading] = useState(true);
+  const [syncingMetadata, setSyncingMetadata] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Manual MM:SS quick editor state
@@ -137,13 +113,22 @@ export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const fileImportRef = useRef<HTMLInputElement | null>(null);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showNotice = (msg: string) => {
     setToast(msg);
-    setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
     }, 3200);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const fetchLibrary = async (rescan = false) => {
     try {
@@ -152,6 +137,7 @@ export function App() {
       const list: AnimeEntry[] = data.animes || [];
       setAnimes(list);
       if (data.liveMpv) setLiveMpv(data.liveMpv);
+      setSyncingMetadata(Boolean(data.syncingMetadata));
     } catch (e) {
       console.error('Failed to fetch Anideck library:', e);
     } finally {
@@ -163,30 +149,70 @@ export function App() {
     fetchLibrary();
   }, []);
 
-  // Keyboard shortcuts: '/' or 'Ctrl+K'
+  // Auto-refresh once after background Jikan metadata/poster queue finishes for newly added folders
+  useEffect(() => {
+    if (!syncingMetadata) return;
+    const timer = setTimeout(() => {
+      fetchLibrary(false);
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [syncingMetadata]);
+
+  // Keyboard shortcuts: Ctrl+K, '/', Esc (modal -> back to library), and live MPV playback controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       const isInput = tag === 'INPUT' || tag === 'TEXTAREA';
+      const hasOpenModal = Boolean(
+        showAddModal || rematchingAnime || completingAnime || deletingTarget || deletingEpisode
+      );
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowAddModal(true);
-      } else if (e.key === '/' && !isInput && !showAddModal && !selectedId) {
+      } else if (e.key === '/' && !isInput && !hasOpenModal && !selectedId) {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === 'Escape') {
-        setShowAddModal(false);
-        setRematchingAnime(null);
-        setCompletingAnime(null);
-        setDeletingTarget(null);
-        setDeletingEpisode(null);
+        if (hasOpenModal) {
+          setShowAddModal(false);
+          setRematchingAnime(null);
+          setCompletingAnime(null);
+          setDeletingTarget(null);
+          setDeletingEpisode(null);
+        } else if (selectedId) {
+          setSelectedId(null);
+        }
+      } else if (liveMpv.active && !isInput && !hasOpenModal) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          handleSendMpvCommand(['cycle', 'pause'], liveMpv.paused ? 'Resumed MPV' : 'Paused MPV');
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleSendMpvCommand(['seek', -10, 'relative'], 'Rewind -10s');
+        } else if (e.key === 'ArrowRight' && e.shiftKey) {
+          e.preventDefault();
+          handleSendMpvCommand(['seek', 85, 'relative'], 'Skipped Opening (+85s)');
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleSendMpvCommand(['seek', 10, 'relative'], 'Forward +10s');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showAddModal, selectedId]);
+  }, [
+    showAddModal,
+    rematchingAnime,
+    completingAnime,
+    deletingTarget,
+    deletingEpisode,
+    selectedId,
+    liveMpv.active,
+    liveMpv.paused,
+  ]);
 
-  // Poll live MPV status ONLY while MPV is actively playing
+  // Poll live MPV status ONLY while MPV is actively playing; sync disk state once when MPV exits
   useEffect(() => {
     if (!liveMpv.active) return;
     const timer = setInterval(async () => {
@@ -194,11 +220,18 @@ export function App() {
         const res = await fetch('/api/mpv-status');
         const status: LiveMpvState = await res.json();
         setLiveMpv(status);
-        if (status.active && status.animeId && status.episodeLabel) {
+        if (!status.active) {
+          fetchLibrary(false);
+          return;
+        }
+        if (status.animeId && status.episodeLabel) {
           setAnimes((prev) =>
             prev.map((a) => {
               if (a.id !== status.animeId) return a;
+              const activeFile = a.localFiles?.find((f) => f.episodeLabel === status.episodeLabel);
+              const isBonusFile = Boolean(activeFile?.isBonus);
               const updatedWatched =
+                !isBonusFile &&
                 status.duration > 60 &&
                 status.seconds / status.duration >= 0.85 &&
                 !a.watchedEpisodes.includes(status.episodeLabel!)
@@ -206,6 +239,7 @@ export function App() {
                   : a.watchedEpisodes;
               return {
                 ...a,
+                lastWatchedAt: new Date().toISOString(),
                 currentEpisodeLabel: status.episodeLabel!,
                 currentSeconds: status.seconds,
                 durationSeconds: status.duration,
@@ -279,17 +313,34 @@ export function App() {
     }
   };
 
-  const handleSendMpvCommand = async (command: any[], feedback?: string) => {
+  const handleSendMpvCommand = async (command: unknown[], feedback?: string) => {
     try {
-      await fetch('/api/mpv-command', {
+      const res = await fetch('/api/mpv-command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command }),
       });
+      const data = await res.json();
+      if (data.ok && command[0] === 'cycle' && command[1] === 'pause') {
+        setLiveMpv((prev) => ({ ...prev, paused: !prev.paused }));
+      }
       if (feedback) showNotice(feedback);
     } catch {
       // Ignore
     }
+  };
+
+  const getNextMainEpisodeFile = (anime: AnimeEntry, fromLabel = anime.currentEpisodeLabel) => {
+    const mainFiles = getMainEpisodes(anime.localFiles);
+    if (mainFiles.length === 0) return null;
+    const idx = mainFiles.findIndex((f) => f.episodeLabel === fromLabel);
+    if (idx !== -1 && idx + 1 < mainFiles.length) {
+      return mainFiles[idx + 1];
+    }
+    if (idx === -1) {
+      return mainFiles.find((f) => !anime.watchedEpisodes.includes(f.episodeLabel)) || mainFiles[0];
+    }
+    return null;
   };
 
   const getSmartNextEpisode = (anime: AnimeEntry) => {
@@ -300,32 +351,13 @@ export function App() {
 
     if (!isCurrentNearlyDone) return null;
 
-    if (anime.localFiles && anime.localFiles.length > 0) {
-      const mainFiles = anime.localFiles.filter((f) => !f.isBonus);
-      const targetList = mainFiles.length > 0 ? mainFiles : anime.localFiles;
-
-      const idx = targetList.findIndex((f) => f.episodeLabel === anime.currentEpisodeLabel);
-      if (idx !== -1 && idx + 1 < targetList.length) {
-        const nextFile = targetList[idx + 1];
-        return {
-          episodeNum: nextFile.episodeNum,
-          episodeLabel: nextFile.episodeLabel,
-          file: nextFile,
-        };
-      }
-      // If user was on an unindexed file or bonus, find first unwatched main episode
-      if (idx === -1) {
-        const nextUnwatched = targetList.find((f) => !anime.watchedEpisodes.includes(f.episodeLabel)) || targetList[0];
-        if (nextUnwatched) {
-          return {
-            episodeNum: nextUnwatched.episodeNum,
-            episodeLabel: nextUnwatched.episodeLabel,
-            file: nextUnwatched,
-          };
-        }
-      }
-    }
-    return null;
+    const nextFile = getNextMainEpisodeFile(anime);
+    if (!nextFile) return null;
+    return {
+      episodeNum: nextFile.episodeNum,
+      episodeLabel: nextFile.episodeLabel,
+      file: nextFile,
+    };
   };
 
   const handlePlayMpv = async (
@@ -333,23 +365,25 @@ export function App() {
     epFile?: EpisodeFile,
     customStartSeconds?: number
   ) => {
+    const mainFiles = getMainEpisodes(anime.localFiles);
     const targetFile =
       epFile ||
       anime.localFiles?.find((f) => f.episodeLabel === anime.currentEpisodeLabel) ||
-      anime.localFiles?.[0];
+      mainFiles[0];
 
     if (!targetFile) {
       showNotice('No local .mkv file found in anime/ folder for this series.');
       return;
     }
 
-    const savedEpSec = anime.episodeProgress?.[targetFile.episodeLabel]?.seconds;
+    const savedEp = anime.episodeProgress?.[targetFile.episodeLabel];
+    const targetDuration = savedEp?.duration || anime.durationSeconds || 1420;
     const startSeconds =
       typeof customStartSeconds === 'number'
         ? customStartSeconds
         : targetFile.episodeLabel === anime.currentEpisodeLabel
           ? anime.currentSeconds
-          : savedEpSec || 0;
+          : savedEp?.seconds || 0;
 
     try {
       const res = await fetch('/api/play', {
@@ -366,17 +400,20 @@ export function App() {
       if (data.ok) {
         setLiveMpv(data.liveMpv);
         showNotice(
-          `Playing in MPV: ${anime.title} — Ep ${targetFile.episodeLabel} (${formatTime(startSeconds)})`
+          `${data.reusedWindow ? 'Switched MPV to' : 'Playing in MPV'}: ${anime.title} — Ep ${targetFile.episodeLabel} (${formatTime(startSeconds)})`
         );
+        const nowIso = new Date().toISOString();
         setAnimes((prev) =>
           prev.map((a) =>
             a.id === anime.id
               ? {
                   ...a,
+                  lastWatchedAt: nowIso,
                   status: a.status === 'plan' ? 'watching' : a.status,
-                  currentEpisode: targetFile.episodeNum,
+                  currentEpisode: targetFile.isBonus ? a.currentEpisode : targetFile.episodeNum,
                   currentEpisodeLabel: targetFile.episodeLabel,
                   currentSeconds: startSeconds,
+                  durationSeconds: targetDuration,
                 }
               : a
           )
@@ -389,23 +426,39 @@ export function App() {
     }
   };
 
-  const handleManualTimeSave = () => {
-    if (!selectedAnime) return;
-    const m = Math.max(0, parseInt(editMin || '0', 10));
-    const s = Math.max(0, Math.min(59, parseInt(editSec || '0', 10)));
-    const totalSec = m * 60 + s;
+  const handleSmartPlay = (anime: AnimeEntry) => {
+    const smartNext = getSmartNextEpisode(anime);
+    if (smartNext?.file) {
+      handlePlayMpv(anime, smartNext.file, 0);
+    } else {
+      handlePlayMpv(anime);
+    }
+  };
+
+  // Single timestamp updater used by manual input, scrubber, Reset 00:00, and +85s Skip OP
+  const updateAnimeTimestamp = (anime: AnimeEntry, rawSeconds: number, silent = false) => {
+    const dur = anime.durationSeconds || 1420;
+    const clampedSec = Math.max(0, Math.min(dur, Math.round(Number.isFinite(rawSeconds) ? rawSeconds : 0)));
     const updated: AnimeEntry = {
-      ...selectedAnime,
-      currentSeconds: totalSec,
+      ...anime,
+      lastWatchedAt: new Date().toISOString(),
+      currentSeconds: clampedSec,
       episodeProgress: {
-        ...selectedAnime.episodeProgress,
-        [selectedAnime.currentEpisodeLabel]: {
-          seconds: totalSec,
-          duration: selectedAnime.durationSeconds || 1420,
+        ...anime.episodeProgress,
+        [anime.currentEpisodeLabel]: {
+          seconds: clampedSec,
+          duration: dur,
         },
       },
     };
-    saveAnimeUpdate(updated);
+    saveAnimeUpdate(updated, silent);
+  };
+
+  const handleManualTimeSave = () => {
+    if (!selectedAnime) return;
+    const m = parseSafeInt(editMin, 0, 240);
+    const s = parseSafeInt(editSec, 0, 59);
+    updateAnimeTimestamp(selectedAnime, m * 60 + s);
   };
 
   // Custom Interactive Timeline Scrubber (Replaces ugly native <input type="range">)
@@ -414,42 +467,32 @@ export function App() {
     const rect = scrubberRef.current.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const dur = selectedAnime.durationSeconds || 1420;
-    const newSec = Math.round(ratio * dur);
-
-    const updated: AnimeEntry = {
-      ...selectedAnime,
-      currentSeconds: newSec,
-      episodeProgress: {
-        ...selectedAnime.episodeProgress,
-        [selectedAnime.currentEpisodeLabel]: {
-          seconds: newSec,
-          duration: dur,
-        },
-      },
-    };
-    saveAnimeUpdate(updated);
+    updateAnimeTimestamp(selectedAnime, ratio * dur);
   };
 
-  const handleAddBookmark = () => {
-    if (!selectedAnime) return;
-    const labelText =
-      bookmarkNote.trim() || `Saved Scene (Ep ${selectedAnime.currentEpisodeLabel})`;
+  const handleAddBookmark = (
+    targetAnime: AnimeEntry | null = selectedAnime,
+    customEpisodeLabel?: string,
+    customSeconds?: number
+  ) => {
+    if (!targetAnime) return;
+    const epLabel = customEpisodeLabel || targetAnime.currentEpisodeLabel;
+    const sec = typeof customSeconds === 'number' ? customSeconds : targetAnime.currentSeconds || 0;
+    const labelText = bookmarkNote.trim() || `Saved Scene (Ep ${epLabel})`;
     const newBm: SceneBookmark = {
       id: `bm-${Date.now()}`,
-      episodeLabel: selectedAnime.currentEpisodeLabel,
-      seconds: selectedAnime.currentSeconds || 0,
+      episodeLabel: epLabel,
+      seconds: sec,
       label: labelText,
       createdAt: new Date().toISOString().slice(0, 10),
     };
     const updated: AnimeEntry = {
-      ...selectedAnime,
-      bookmarks: [newBm, ...(selectedAnime.bookmarks || [])],
+      ...targetAnime,
+      bookmarks: [newBm, ...(targetAnime.bookmarks || [])],
     };
     setBookmarkNote('');
     saveAnimeUpdate(updated, true);
-    showNotice(
-      `Bookmarked Ep ${newBm.episodeLabel} at ${formatTime(newBm.seconds)} — "${newBm.label}"`
-    );
+    showNotice(`Bookmarked Ep ${newBm.episodeLabel} at ${formatTime(newBm.seconds)} — "${newBm.label}"`);
   };
 
   const handleDeleteBookmark = (bmId: string) => {
@@ -461,79 +504,47 @@ export function App() {
     saveAnimeUpdate(updated, true);
   };
 
-  const handleQuickIncrementEpisode = (anime: AnimeEntry, e?: React.MouseEvent) => {
+  // Single unified episode stepper replacing duplicated handleQuickIncrementEpisode + handleStepEpisode
+  const stepAnimeEpisode = (anime: AnimeEntry, delta: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const allFiles = anime.localFiles || [];
-    const mainFiles = allFiles.filter((f) => !f.isBonus);
-    const files = mainFiles.length > 0 ? mainFiles : allFiles;
+    const files = getMainEpisodes(anime.localFiles);
     const prevEpLabel = anime.currentEpisodeLabel;
-    const updatedWatched = anime.watchedEpisodes.includes(prevEpLabel)
-      ? anime.watchedEpisodes
-      : [...anime.watchedEpisodes, prevEpLabel];
+    const prevIsBonus = anime.localFiles?.find((f) => f.episodeLabel === prevEpLabel)?.isBonus;
+    const updatedWatched =
+      delta > 0 && !prevIsBonus && !anime.watchedEpisodes.includes(prevEpLabel)
+        ? [...anime.watchedEpisodes, prevEpLabel]
+        : anime.watchedEpisodes;
 
+    const nowIso = new Date().toISOString();
     if (files.length > 0) {
       const idx = files.findIndex((f) => f.episodeLabel === anime.currentEpisodeLabel);
-      const nextIdx = Math.min(files.length - 1, Math.max(0, idx + 1));
-      const target = files[nextIdx];
-      const savedSec = anime.episodeProgress?.[target.episodeLabel]?.seconds || 0;
-      saveAnimeUpdate({
-        ...anime,
-        status: anime.status === 'plan' ? 'watching' : anime.status,
-        currentEpisode: target.episodeNum,
-        currentEpisodeLabel: target.episodeLabel,
-        currentSeconds: savedSec,
-        watchedEpisodes: updatedWatched,
-      });
-    } else {
-      const nextEp = Math.min(anime.totalEpisodes || 999, Math.floor(anime.currentEpisode + 1));
-      const nextLabel = String(nextEp).padStart(2, '0');
-      saveAnimeUpdate({
-        ...anime,
-        status: anime.status === 'plan' ? 'watching' : anime.status,
-        currentEpisode: nextEp,
-        currentEpisodeLabel: nextLabel,
-        currentSeconds: 0,
-        watchedEpisodes: updatedWatched,
-      });
-    }
-  };
-
-  const handleStepEpisode = (delta: number) => {
-    if (!selectedAnime) return;
-    const allFiles = selectedAnime.localFiles || [];
-    const mainFiles = allFiles.filter((f) => !f.isBonus);
-    const files = mainFiles.length > 0 ? mainFiles : allFiles;
-    const prevEpLabel = selectedAnime.currentEpisodeLabel;
-    const updatedWatched =
-      delta > 0 && !selectedAnime.watchedEpisodes.includes(prevEpLabel)
-        ? [...selectedAnime.watchedEpisodes, prevEpLabel]
-        : selectedAnime.watchedEpisodes;
-
-    if (files.length > 0) {
-      const idx = files.findIndex((f) => f.episodeLabel === selectedAnime.currentEpisodeLabel);
       const nextIdx = Math.max(0, Math.min(files.length - 1, (idx === -1 ? 0 : idx) + delta));
       const target = files[nextIdx];
-      const savedSec = selectedAnime.episodeProgress?.[target.episodeLabel]?.seconds || 0;
+      const savedEp = anime.episodeProgress?.[target.episodeLabel];
       saveAnimeUpdate({
-        ...selectedAnime,
-        status: selectedAnime.status === 'plan' ? 'watching' : selectedAnime.status,
+        ...anime,
+        lastWatchedAt: nowIso,
+        status: anime.status === 'plan' ? 'watching' : anime.status,
         currentEpisode: target.episodeNum,
         currentEpisodeLabel: target.episodeLabel,
-        currentSeconds: savedSec,
+        currentSeconds: savedEp?.seconds || 0,
+        durationSeconds: savedEp?.duration || 1420,
         watchedEpisodes: updatedWatched,
       });
     } else {
       const nextEp = Math.max(
         1,
-        Math.min(selectedAnime.totalEpisodes || 999, Math.floor(selectedAnime.currentEpisode + delta))
+        Math.min(anime.totalEpisodes || 999, Math.floor(anime.currentEpisode + delta))
       );
       const nextLabel = String(nextEp).padStart(2, '0');
       saveAnimeUpdate({
-        ...selectedAnime,
-        status: selectedAnime.status === 'plan' ? 'watching' : selectedAnime.status,
+        ...anime,
+        lastWatchedAt: nowIso,
+        status: anime.status === 'plan' ? 'watching' : anime.status,
         currentEpisode: nextEp,
         currentEpisodeLabel: nextLabel,
         currentSeconds: 0,
+        durationSeconds: 1420,
         watchedEpisodes: updatedWatched,
       });
     }
@@ -557,21 +568,26 @@ export function App() {
 
   const markWatchedUpTo = (targetFile: EpisodeFile) => {
     if (!selectedAnime || !selectedAnime.localFiles) return;
-    const targetIdx = selectedAnime.localFiles.findIndex((f) => f.id === targetFile.id);
+    if (targetFile.isBonus) {
+      toggleWatchedEpisode(targetFile.episodeLabel);
+      return;
+    }
+    const mainFiles = getMainEpisodes(selectedAnime.localFiles);
+    const targetIdx = mainFiles.findIndex((f) => f.id === targetFile.id);
     if (targetIdx === -1) return;
 
-    const labelsUpTo = selectedAnime.localFiles
-      .slice(0, targetIdx + 1)
-      .map((f) => f.episodeLabel);
+    const labelsUpTo = mainFiles.slice(0, targetIdx + 1).map((f) => f.episodeLabel);
     const merged = Array.from(new Set([...selectedAnime.watchedEpisodes, ...labelsUpTo]));
-    const nextFile = selectedAnime.localFiles[targetIdx + 1] || targetFile;
-    const savedNextSec = selectedAnime.episodeProgress?.[nextFile.episodeLabel]?.seconds || 0;
+    const nextFile = mainFiles[targetIdx + 1] || targetFile;
+    const savedNext = selectedAnime.episodeProgress?.[nextFile.episodeLabel];
 
     saveAnimeUpdate({
       ...selectedAnime,
+      lastWatchedAt: new Date().toISOString(),
       currentEpisode: nextFile.episodeNum,
       currentEpisodeLabel: nextFile.episodeLabel,
-      currentSeconds: nextFile.id === targetFile.id ? selectedAnime.currentSeconds : savedNextSec,
+      currentSeconds: nextFile.id === targetFile.id ? selectedAnime.currentSeconds : savedNext?.seconds || 0,
+      durationSeconds: nextFile.id === targetFile.id ? selectedAnime.durationSeconds : savedNext?.duration || 1420,
       watchedEpisodes: merged,
     });
   };
@@ -660,15 +676,18 @@ export function App() {
       return;
     }
 
+    const mainFiles = getMainEpisodes(completingAnime.localFiles);
     const allLabels =
-      completingAnime.localFiles?.map((f) => f.episodeLabel) ||
-      Array.from({ length: completingAnime.totalEpisodes || 12 }, (_, i) =>
-        String(i + 1).padStart(2, '0')
-      );
+      mainFiles.length > 0
+        ? mainFiles.map((f) => f.episodeLabel)
+        : Array.from({ length: completingAnime.totalEpisodes || 12 }, (_, i) =>
+            String(i + 1).padStart(2, '0')
+          );
 
     const updated: AnimeEntry = {
       ...completingAnime,
       status: 'completed',
+      lastWatchedAt: new Date().toISOString(),
       personalRating: completeRating,
       notes: completeReview || completingAnime.notes,
       completedAt: new Date().toISOString().slice(0, 10),
@@ -761,7 +780,7 @@ export function App() {
     });
   };
 
-  const runMalSearch = async (queryText: string) => {
+  const runMalSearch = async (queryText: string, signal?: AbortSignal) => {
     const trimmed = queryText.trim();
     if (!trimmed) {
       setJikanResults([]);
@@ -770,17 +789,20 @@ export function App() {
     setSearchingMal(true);
     try {
       const res = await fetch(
-        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(trimmed)}&limit=10&sfw=true`
+        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(trimmed)}&limit=10&sfw=true`,
+        { signal }
       );
       if (res.ok) {
         const data = await res.json();
+        if (signal?.aborted) return;
         const rawList: JikanAnimeItem[] = data.data || [];
         setJikanResults(deduplicateJikanParts(rawList).slice(0, 6));
       }
-    } catch {
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
       setJikanResults([]);
     } finally {
-      setSearchingMal(false);
+      if (!signal?.aborted) setSearchingMal(false);
     }
   };
 
@@ -796,10 +818,14 @@ export function App() {
       setJikanResults([]);
       return;
     }
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      runMalSearch(trimmed);
+      runMalSearch(trimmed, controller.signal);
     }, 380);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchQuery, showAddModal, rematchingAnime]);
 
   const handleRematchPosterFromJikan = async (item: JikanAnimeItem) => {
@@ -892,21 +918,28 @@ export function App() {
       return;
     }
     const title = searchQuery.trim();
+    const safeEp = parseSafeInt(newEp, 1, 999);
+    const safeMin = parseSafeInt(newMin, 0, 240);
+    const totalEps = Math.max(12, safeEp);
     const entry: AnimeEntry = {
       id: `manual-${Date.now()}`,
       title,
       aliases: [],
       status: newStatus,
-      currentEpisode: newEp,
-      currentEpisodeLabel: String(newEp).padStart(2, '0'),
-      currentSeconds: newMin * 60,
+      currentEpisode: newStatus === 'completed' ? totalEps : safeEp,
+      currentEpisodeLabel: String(newStatus === 'completed' ? totalEps : safeEp).padStart(2, '0'),
+      currentSeconds: newStatus === 'watching' ? safeMin * 60 : 0,
       durationSeconds: 1420,
-      totalEpisodes: 12,
+      totalEpisodes: totalEps,
       personalRating: newStatus === 'completed' ? newRating : undefined,
       startedAt: new Date().toISOString().slice(0, 10),
       completedAt: newStatus === 'completed' ? new Date().toISOString().slice(0, 10) : undefined,
+      lastWatchedAt: new Date().toISOString(),
       notes: newNotes,
-      watchedEpisodes: [],
+      watchedEpisodes:
+        newStatus === 'completed'
+          ? Array.from({ length: totalEps }, (_, i) => String(i + 1).padStart(2, '0'))
+          : [],
       episodeProgress: {},
     };
     await saveAnimeUpdate(entry);
@@ -915,13 +948,29 @@ export function App() {
   };
 
   const watchingAnimes = useMemo(
-    () => animes.filter((a) => a.status === 'watching'),
+    () =>
+      animes
+        .filter((a) => a.status === 'watching')
+        .sort((a, b) => getRecencyKey(b).localeCompare(getRecencyKey(a))),
     [animes]
   );
 
   const heroAnime = useMemo(
     () => watchingAnimes[0] || animes[0] || null,
     [watchingAnimes, animes]
+  );
+
+  const liveMpvAnime = useMemo(
+    () => (liveMpv.animeId ? animes.find((a) => a.id === liveMpv.animeId) || null : null),
+    [animes, liveMpv.animeId]
+  );
+
+  const liveMpvNextFile = useMemo(
+    () =>
+      liveMpvAnime && liveMpv.episodeLabel
+        ? getNextMainEpisodeFile(liveMpvAnime, liveMpv.episodeLabel)
+        : null,
+    [liveMpvAnime, liveMpv.episodeLabel]
   );
 
   const collectorStats = useMemo(() => {
@@ -993,7 +1042,7 @@ export function App() {
       if (sortBy === 'disk') {
         return (b.totalDiskMB || 0) - (a.totalDiskMB || 0);
       }
-      return 0;
+      return getRecencyKey(b).localeCompare(getRecencyKey(a));
     });
 
     return list;
@@ -1018,7 +1067,11 @@ export function App() {
 
       {/* Spring-Animated Toast Notification */}
       {toast && (
-        <div className="animate-modal-pop fixed bottom-6 right-6 z-50 bg-[#EEEAD7] text-[#181A18] px-5 py-3.5 rounded-2xl border-2 border-[#8FA882] shadow-[0_16px_40px_rgba(0,0,0,0.55)] flex items-center gap-3 font-extrabold text-xs sm:text-sm">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-modal-pop fixed bottom-6 right-6 z-50 bg-[#EEEAD7] text-[#181A18] px-5 py-3.5 rounded-2xl border-2 border-[#8FA882] shadow-[0_16px_40px_rgba(0,0,0,0.55)] flex items-center gap-3 font-extrabold text-xs sm:text-sm"
+        >
           <Sparkles className="w-4 h-4 text-[#4E6144] shrink-0" />
           <span>{toast}</span>
         </div>
@@ -1063,36 +1116,78 @@ export function App() {
           {/* LIVE MPV REMOTE CONTROL PILL */}
           {liveMpv.active && (
             <div className="animate-modal-pop flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#242724] text-[#EEEAD7] border border-[#8FA882]/40 shadow-lg">
-              <span className="w-2 h-2 rounded-full bg-[#8FA882] animate-ping" />
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  liveMpv.paused ? 'bg-[#EEEAD7]/60' : 'bg-[#8FA882] animate-ping'
+                }`}
+              />
               <span className="text-xs font-black tracking-wide tabular-nums mr-1">
-                MPV • Ep {liveMpv.episodeLabel} • {formatTime(liveMpv.seconds)}
+                {liveMpv.paused ? 'PAUSED' : 'MPV'} • Ep {liveMpv.episodeLabel} •{' '}
+                {formatTime(liveMpv.seconds)}
               </span>
 
               <div className="flex items-center gap-1 border-l border-[#EEEAD7]/15 pl-2">
                 <button
                   onClick={() => handleSendMpvCommand(['seek', -10, 'relative'], 'Rewind -10s')}
                   className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] cursor-pointer"
-                  title="Rewind 10s"
+                  title="Rewind 10s (←)"
                 >
                   <Rewind className="w-3.5 h-3.5" />
                 </button>
                 <button
-                  onClick={() => handleSendMpvCommand(['cycle', 'pause'], 'Toggled Pause/Play')}
+                  onClick={() =>
+                    handleSendMpvCommand(
+                      ['cycle', 'pause'],
+                      liveMpv.paused ? 'Resumed MPV' : 'Paused MPV'
+                    )
+                  }
                   className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] cursor-pointer"
-                  title="Pause / Resume"
+                  title="Pause / Resume (Space)"
                 >
-                  <Pause className="w-3.5 h-3.5" />
+                  {liveMpv.paused ? (
+                    <Play className="w-3.5 h-3.5 fill-current text-[#8FA882]" />
+                  ) : (
+                    <Pause className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  onClick={() => handleSendMpvCommand(['seek', 10, 'relative'], 'Forward +10s')}
+                  className="px-1.5 py-0.5 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] text-[10px] font-black cursor-pointer tabular-nums"
+                  title="Forward 10s (→)"
+                >
+                  +10s
                 </button>
                 <button
                   onClick={() =>
                     handleSendMpvCommand(['seek', 85, 'relative'], 'Skipped Opening (+85s)')
                   }
                   className="px-2 py-0.5 rounded-lg bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] text-[10px] font-black cursor-pointer flex items-center gap-1"
-                  title="Skip Opening (+85s)"
+                  title="Skip Opening +85s (Shift+→)"
                 >
                   <FastForward className="w-3 h-3" />
                   <span>Skip OP</span>
                 </button>
+                {liveMpvAnime && liveMpvNextFile && (
+                  <button
+                    onClick={() => handlePlayMpv(liveMpvAnime, liveMpvNextFile, 0)}
+                    className="px-2 py-0.5 rounded-lg bg-[#EEEAD7] hover:bg-[#F7F4E8] text-[#181A18] text-[10px] font-black cursor-pointer flex items-center gap-1"
+                    title={`Switch MPV to Episode ${liveMpvNextFile.episodeLabel}`}
+                  >
+                    <SkipForward className="w-3 h-3" />
+                    <span>Ep {liveMpvNextFile.episodeLabel}</span>
+                  </button>
+                )}
+                {liveMpvAnime && liveMpv.episodeLabel && (
+                  <button
+                    onClick={() =>
+                      handleAddBookmark(liveMpvAnime, liveMpv.episodeLabel!, liveMpv.seconds)
+                    }
+                    className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#8FA882] cursor-pointer"
+                    title="Bookmark current live timestamp"
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1188,7 +1283,7 @@ export function App() {
                     {heroAnime.hasLocalFiles && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#757D6F]/30 border border-[#8FA882]/40 text-[#EEEAD7] text-[11px] font-extrabold tabular-nums">
                         <HardDrive className="w-3 h-3 text-[#8FA882]" />
-                        {heroAnime.localFiles?.length} Episodes •{' '}
+                        {getMainEpisodes(heroAnime.localFiles).length} Episodes •{' '}
                         {formatDiskSize(heroAnime.totalDiskMB)}
                       </span>
                     )}
@@ -1307,7 +1402,7 @@ export function App() {
                     <TactileButton
                       variant="emerald"
                       size="md"
-                      onClick={() => handleQuickIncrementEpisode(heroAnime)}
+                      onClick={() => stepAnimeEpisode(heroAnime, 1)}
                     >
                       <Check className="w-4 h-4" />
                       <span>+1 Ep</span>
@@ -1548,13 +1643,18 @@ export function App() {
                           className="absolute inset-x-2.5 bottom-2.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center gap-1.5 bg-[#181A18]/95 backdrop-blur-md border border-[#757D6F]/40 p-1.5 rounded-xl"
                         >
                           {anime.hasLocalFiles ? (
-                            <button
-                              onClick={() => handlePlayMpv(anime)}
-                              className="flex-1 py-1.5 px-2 rounded-lg bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <Play className="w-3 h-3 fill-current" />
-                              <span>Play</span>
-                            </button>
+                            (() => {
+                              const nextUp = getSmartNextEpisode(anime);
+                              return (
+                                <button
+                                  onClick={() => handleSmartPlay(anime)}
+                                  className="flex-1 py-1.5 px-2 rounded-lg bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <Play className="w-3 h-3 fill-current" />
+                                  <span>{nextUp ? `Next Ep ${nextUp.episodeLabel}` : 'Play'}</span>
+                                </button>
+                              );
+                            })()
                           ) : (
                             <button
                               onClick={() => setSelectedId(anime.id)}
@@ -1566,7 +1666,7 @@ export function App() {
 
                           {anime.status !== 'completed' && (
                             <button
-                              onClick={(e) => handleQuickIncrementEpisode(anime, e)}
+                              onClick={(e) => stepAnimeEpisode(anime, 1, e)}
                               className="py-1.5 px-2.5 rounded-lg bg-[#242724] hover:bg-[#757D6F] text-[#EEEAD7] text-[11px] font-black cursor-pointer tabular-nums"
                             >
                               +1 Ep
@@ -1647,11 +1747,17 @@ export function App() {
                         >
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              <img
-                                src={anime.posterUrl}
-                                alt={anime.title}
-                                className="w-9 h-12 rounded-lg object-cover bg-[#181A18] shrink-0"
-                              />
+                              {anime.posterUrl ? (
+                                <img
+                                  src={anime.posterUrl}
+                                  alt={anime.title}
+                                  className="w-9 h-12 rounded-lg object-cover bg-[#181A18] shrink-0"
+                                />
+                              ) : (
+                                <div className="w-9 h-12 rounded-lg bg-[#181A18] border border-[#757D6F]/30 flex items-center justify-center shrink-0">
+                                  <Film className="w-4 h-4 text-[#757D6F]" />
+                                </div>
+                              )}
                               <div className="min-w-0">
                                 <p className="font-black text-[#EEEAD7] truncate max-w-xs">
                                   {anime.title}
@@ -1699,10 +1805,14 @@ export function App() {
                                 <TactileButton
                                   variant="amber"
                                   size="sm"
-                                  onClick={() => handlePlayMpv(anime)}
+                                  onClick={() => handleSmartPlay(anime)}
                                 >
                                   <Play className="w-3 h-3 fill-current" />
-                                  <span>Play</span>
+                                  <span>
+                                    {getSmartNextEpisode(anime)
+                                      ? `Next Ep ${getSmartNextEpisode(anime)!.episodeLabel}`
+                                      : 'Play'}
+                                  </span>
                                 </TactileButton>
                               )}
                               <button
@@ -1876,7 +1986,7 @@ export function App() {
                         <TactileButton
                           variant="slate"
                           size="sm"
-                          onClick={() => handleStepEpisode(-1)}
+                          onClick={() => stepAnimeEpisode(selectedAnime, -1)}
                           title="Previous Episode"
                         >
                           <ChevronLeft className="w-4 h-4" />
@@ -1884,7 +1994,7 @@ export function App() {
                         <TactileButton
                           variant="white"
                           size="sm"
-                          onClick={() => handleStepEpisode(1)}
+                          onClick={() => stepAnimeEpisode(selectedAnime, 1)}
                           title="Next Episode (+1)"
                         >
                           <ChevronRight className="w-4 h-4" />
@@ -1958,19 +2068,17 @@ export function App() {
                       </div>
                       <div className="flex items-center justify-between text-[11px] font-extrabold text-[#EEEAD7]/70">
                         <button
-                          onClick={() =>
-                            saveAnimeUpdate({ ...selectedAnime, currentSeconds: 0 })
-                          }
+                          onClick={() => updateAnimeTimestamp(selectedAnime, 0)}
                           className="hover:text-[#EEEAD7] cursor-pointer"
                         >
                           Reset 00:00
                         </button>
                         <button
                           onClick={() =>
-                            saveAnimeUpdate({
-                              ...selectedAnime,
-                              currentSeconds: (selectedAnime.currentSeconds || 0) + 85,
-                            })
+                            updateAnimeTimestamp(
+                              selectedAnime,
+                              (selectedAnime.currentSeconds || 0) + 85
+                            )
                           }
                           className="hover:text-[#8FA882] cursor-pointer"
                         >
@@ -1985,29 +2093,57 @@ export function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex flex-wrap items-center gap-3">
                     {selectedAnime.hasLocalFiles ? (
-                      <>
-                        <TactileButton
-                          variant="amber"
-                          size="lg"
-                          onClick={() => handlePlayMpv(selectedAnime)}
-                        >
-                          <Play className="w-5 h-5 fill-current" />
-                          <span>
-                            Play in MPV (Ep {selectedAnime.currentEpisodeLabel} •{' '}
-                            {formatTime(selectedAnime.currentSeconds)})
-                          </span>
-                        </TactileButton>
+                      (() => {
+                        const smartNext = getSmartNextEpisode(selectedAnime);
+                        return (
+                          <>
+                            {smartNext && smartNext.file ? (
+                              <>
+                                <TactileButton
+                                  variant="amber"
+                                  size="lg"
+                                  onClick={() => handlePlayMpv(selectedAnime, smartNext.file, 0)}
+                                >
+                                  <Play className="w-5 h-5 fill-current" />
+                                  <span>Play Next: Ep {smartNext.episodeLabel}</span>
+                                </TactileButton>
+                                <TactileButton
+                                  variant="white"
+                                  size="md"
+                                  onClick={() => handlePlayMpv(selectedAnime)}
+                                >
+                                  <span>
+                                    Resume Ep {selectedAnime.currentEpisodeLabel} (
+                                    {formatTime(selectedAnime.currentSeconds)})
+                                  </span>
+                                </TactileButton>
+                              </>
+                            ) : (
+                              <TactileButton
+                                variant="amber"
+                                size="lg"
+                                onClick={() => handlePlayMpv(selectedAnime)}
+                              >
+                                <Play className="w-5 h-5 fill-current" />
+                                <span>
+                                  Play in MPV (Ep {selectedAnime.currentEpisodeLabel} •{' '}
+                                  {formatTime(selectedAnime.currentSeconds)})
+                                </span>
+                              </TactileButton>
+                            )}
 
-                        {selectedAnime.currentSeconds > 10 && (
-                          <TactileButton
-                            variant="white"
-                            size="md"
-                            onClick={() => handlePlayMpv(selectedAnime, undefined, 0)}
-                          >
-                            <span>Start from 00:00</span>
-                          </TactileButton>
-                        )}
-                      </>
+                            {selectedAnime.currentSeconds > 10 && (
+                              <TactileButton
+                                variant="slate"
+                                size="md"
+                                onClick={() => handlePlayMpv(selectedAnime, undefined, 0)}
+                              >
+                                <span>Start from 00:00</span>
+                              </TactileButton>
+                            )}
+                          </>
+                        );
+                      })()
                     ) : (
                       <div className="flex flex-wrap items-center gap-2.5">
                         <TactileButton
@@ -2026,7 +2162,7 @@ export function App() {
                         <TactileButton
                           variant="emerald"
                           size="md"
-                          onClick={() => handleStepEpisode(1)}
+                          onClick={() => stepAnimeEpisode(selectedAnime, 1)}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           <span>+1 Episode Done</span>
@@ -2065,7 +2201,7 @@ export function App() {
                         placeholder={`Label for Ep ${selectedAnime.currentEpisodeLabel} at ${formatTime(selectedAnime.currentSeconds)}...`}
                         className="flex-1 px-3 py-1.5 rounded-xl bg-[#242724] border border-[#757D6F]/40 text-xs font-bold text-[#EEEAD7] placeholder:text-[#EEEAD7]/45"
                       />
-                      <TactileButton variant="amber" size="sm" onClick={handleAddBookmark}>
+                      <TactileButton variant="amber" size="sm" onClick={() => handleAddBookmark()}>
                         <Plus className="w-3.5 h-3.5" />
                         <span>Save Scene</span>
                       </TactileButton>
@@ -2340,8 +2476,9 @@ export function App() {
                       <input
                         type="number"
                         min={0}
+                        max={240}
                         value={newMin}
-                        onChange={(e) => setNewMin(parseInt(e.target.value || '0', 10))}
+                        onChange={(e) => setNewMin(parseSafeInt(e.target.value, 0, 240))}
                         className="w-14 px-2 py-1 text-center rounded-xl bg-[#242724] border border-[#757D6F]/40 text-[#EEEAD7] text-sm font-black"
                       />
                     </div>

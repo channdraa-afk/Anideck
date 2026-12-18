@@ -7,6 +7,7 @@ import {
   parseEpisodeFromFilename,
   sortAndDisambiguateEpisodes,
 } from './episodeParser.ts';
+import { deduplicateJikanParts, parseSafeInt } from '../src/lib/format.ts';
 
 // 1. Bonus files with multiple numbers must never collide on "01"
 assert.deepEqual(parseEpisodeFromFilename('[Kusonime] Sousou no Frieren NCOP BD - 01.mkv'), {
@@ -80,4 +81,19 @@ assert.equal(isInsideDir(base, base), false);
 assert.equal(isInsideDir(base, path.resolve('anime_backup', 'ep01.mkv')), false);
 assert.equal(isInsideDir(base, path.join(base, '..', 'package.json')), false);
 
-console.log('PASS: episodeParser & isInsideDir assertions passed (11 checks).');
+// 6. Jikan deduplication preserves distinct series (FMA vs Brotherhood) & parseSafeInt prevents NaN
+const deduped = deduplicateJikanParts([
+  { mal_id: 1, title: 'Fullmetal Alchemist' },
+  { mal_id: 2, title: 'Fullmetal Alchemist: Brotherhood' },
+  { mal_id: 3, title: '86 Part 1' },
+  { mal_id: 4, title: '86 Part 2' },
+]);
+assert.deepEqual(
+  deduped.map((i) => i.mal_id),
+  [1, 2, 3]
+);
+assert.equal(parseSafeInt('', 0, 59), 0);
+assert.equal(parseSafeInt('abc', 0, 59), 0);
+assert.equal(parseSafeInt('95', 0, 59), 59);
+
+console.log('PASS: episodeParser, path guards & format assertions passed (15 checks).');
