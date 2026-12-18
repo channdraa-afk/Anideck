@@ -715,10 +715,7 @@ export function App() {
     }
     setSearchingMal(true);
     try {
-      const res = await fetch(
-        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(trimmed)}&limit=10&sfw=true`,
-        { signal }
-      );
+      const res = await fetch(`/api/search-anime?q=${encodeURIComponent(trimmed)}`, { signal });
       if (res.ok) {
         const data = await res.json();
         if (signal?.aborted) return;

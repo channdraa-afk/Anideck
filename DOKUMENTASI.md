@@ -20,6 +20,9 @@ npm install
 # Menjalankan server lokal Anideck (Port 5177)
 npm run dev
 
+# Menjalankan tes assert parser & path guard (0 dependency)
+npm test
+
 # Verifikasi TypeScript & Build Produksi
 npm run build
 ```
@@ -35,9 +38,10 @@ npm run build
 
 - **Frontend Core**: React 19 + TypeScript + Vite 6
 - **Styling & Estetika**: Tailwind CSS v3, Google Font **Nunito**, **Kyoto Matcha & Warm Charcoal Palette** (`#181A18` Warm Obsidian Charcoal canvas, `#242724` Elevated Studio Slate cards, `#8FA882` Kyoto Matcha Sage accent, `#EEEAD7` Warm Parchment Cream typography & high-contrast pills), beserta **Noticeable Spring & Staggered Wave Animations** (`cubic-bezier(0.22, 1, 0.36, 1)` & `cubic-bezier(0.34, 1.56, 0.64, 1)`).
-- **Local Systems Bridge (`vite.config.ts`)**:
-  - `node:fs` & `node:path`: Pemindai otomatis berkas `.mkv` beserta *Natural Float Episode Parser* (`18` ➔ `18.5` ➔ `19`) yang menyatukan subfolder `Part 1` & `Part 2` ke dalam satu kartu anime kanonikal utuh.
-  - `node:child_process` & `node:net`: Peluncur `mpv.exe` dengan `--start=<detik>` dan pembacaan *Windows Named Pipe IPC* (`\\.\pipe\anideck-mpv-ipc`) untuk memantau menit pemutaran secara *live*.
+- **Local Systems Bridge (`server/anideckApi.ts` & `server/episodeParser.ts`)**:
+  - `node:fs` & `node:path`: Pemindai otomatis berkas `.mkv` beserta *Natural Float Episode Parser* (`18` ➔ `18.5` ➔ `19`), filter bonus creditless (`NCOP`/`NCED`), guard keamanan `isInsideDir`, dan penulisan state atomik (`.tmp` + `rename`).
+  - `node:child_process` & `node:net`: Peluncur `mpv.exe` (deteksi dinamis `LOCALAPPDATA` / `PATH`, pemisah argumen `'--'`), reuse jendela MPV aktif via IPC `loadfile`, serta pembacaan status live (`time-pos`, `duration`, `pause`).
+  - **Metadata & Poster Dual-Provider**: **AniList GraphQL** (primary, ~500ms) dengan fallback **Jikan v4** via endpoint `/api/search-anime` + cache `.jpg` lokal offline.
 - **Zero-Bloat Sync Architecture**: Murni berbasis sinkronisasi folder lokal `anime/` & Watchlist pilihan pengguna (0% database statis yang membebani memori).
 
 ---
@@ -66,6 +70,9 @@ npm run build
 - [x] **Resolusi Bug 3 Episode 01 & Next Episode Macet (NCOP/NCED Filtering & Wrapper Normalization)** (24 November 2026):
   - **Problem**: Rilis batch fansub (misal Kusonime Frieren) menyertakan video bonus creditless (`NCOP BD - 01.mkv`, `NCED BD - 01.mkv`) yang diakhiri `- 01`, memicu deteksi 3 buah "Episode 01". Akibatnya nama folder rilis yang panjang bocor ke label episode (`[Kusonime]Frieren&PabrikSusu...`), badge UI meluap menimpa nomor episode, dan `getSmartNextEpisode` tersangkut di video bonus sehingga gagal melompat ke Episode 02.
   - **Solution / State**: `parseEpisodeFromFilename` diperbarui dengan deteksi khusus token bonus (`NCOP`, `NCED`, `PV`, `CM`, dll.) yang diberi label bersih dan di-offset (`901+`), folder pembungkus fansub dinormalisasi sebagai `Main` (hanya `Part 1`, `Season 2` dll. yang diakui sebagai part), badge part diberi pembatas `max-w-[80px] truncate`, dan alur *Next Episode* difilter agar hanya melompat ke episode kanonikal utama.
+- [x] **4-Batch Ponytail Audit, UI/UX Daily-Watching Overhaul & AniList Dual-Provider** (18 Desember 2026):
+  - **Problem**: Audit menyeluruh menemukan bug regex (`NCOP BD - 02` selalu jatuh ke `01`, `One Piece 1080p` terbaca Ep `1080`), CSS cascade `animation-fill-mode: both` yang mematikan efek hover 3D kartu, penulisan state non-atomik, celah path traversal pada endpoint lokal, 2 jendela MPV yang memutus IPC saat ganti episode, tidak adanya "Play Next" di Detail & kartu Home, Hero/sort `Recent` yang statis, `api.jikan.moe` yang sering timeout (membuat Frieren tanpa poster), serta monolit `src/App.tsx` (2.705 baris) & `vite.config.ts` (957 baris).
+  - **Solution / State**: Backend diekstrak ke `server/episodeParser.ts` + `server/anideckApi.ts` dengan atomic state write (`.tmp` + `rename` + corrupt backup), path guard `isInsideDir`, single-window MPV IPC reuse, metadata dual-provider **AniList GraphQL (primary) + Jikan fallback** (`/api/search-anime`), serta 15 assert tests (`npm test`). Frontend dipecah ke `LibraryView`, `DetailView`, `Modals`, dan `src/lib/format.ts` dengan hover 3D aktif kembali (`backwards`), layout Detail rata tanpa *nested cards*, kartu episode clickable penuh + rak *Extras & Bonus* terpisah, pointer drag-scrubber + preview `MM:SS`, `lastWatchedAt` untuk Hero & sort `Recent`, serta Live MPV Remote Pill + keyboard shortcuts (`Space`, `←/→`, `Shift+→`, `Esc`).
 
 ---
 
@@ -76,7 +83,7 @@ npm run build
 
 | No | Judul Kanonikal | Alias | Posisi Episode | Menit Terakhir | Progres | Catatan |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Frieren** | Frieren | Eps **[Kusonime]Frieren&PabrikSusu01-161080p-01** / 18 | **01:30** / 01:31 | 1 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
+| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **01** / 16 | **00:00** / 23:40 | 0 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
 | **2** | **86 - EIGHTY SIX** | Lapan Enam, Eighty Six, 86 | Eps **15** / 26 | **05:56** / 23:41 | 4 Eps Selesai | BD 1080p MKV 10-bit (Sub Indo ASS) — Part 1 & Part 2 |
 
 ### 🏆 2. Riwayat Tamat (Completed)

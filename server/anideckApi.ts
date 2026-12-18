@@ -170,6 +170,76 @@ async function downloadPosterToLocal(
   }
 }
 
+interface RemoteAnimeMeta {
+  mal_id: number;
+  title: string;
+  title_english?: string;
+  title_synonyms?: string[];
+  episodes?: number;
+  score?: number;
+  year?: number;
+  images: { jpg: { large_image_url?: string; image_url?: string } };
+  studios?: { name: string }[];
+  genres?: { name: string }[];
+}
+
+async function searchAniList(query: string, limit: number): Promise<RemoteAnimeMeta[]> {
+  const res = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({
+      query:
+        'query ($search: String, $perPage: Int) { Page(perPage: $perPage) { media(search: $search, type: ANIME, isAdult: false) { id idMal title { english romaji } synonyms episodes averageScore seasonYear genres coverImage { extraLarge large } studios(isMain: true) { nodes { name } } } } }',
+      variables: { search: query, perPage: limit },
+    }),
+  });
+  if (!res.ok) return [];
+  const json: any = await res.json();
+  const list: any[] = json?.data?.Page?.media || [];
+  return list.map((m) => ({
+    mal_id: m.idMal || m.id,
+    title: m.title?.romaji || m.title?.english || query,
+    title_english: m.title?.english || undefined,
+    title_synonyms: Array.isArray(m.synonyms) ? m.synonyms.slice(0, 4) : [],
+    episodes: m.episodes || undefined,
+    score: typeof m.averageScore === 'number' ? Math.round(m.averageScore) / 10 : undefined,
+    year: m.seasonYear || undefined,
+    images: {
+      jpg: {
+        large_image_url: m.coverImage?.extraLarge || m.coverImage?.large,
+        image_url: m.coverImage?.large || m.coverImage?.extraLarge,
+      },
+    },
+    studios: (m.studios?.nodes || []).map((s: { name: string }) => ({ name: s.name })),
+    genres: (m.genres || []).map((g: string) => ({ name: g })),
+  }));
+}
+
+async function searchJikan(query: string, limit: number): Promise<RemoteAnimeMeta[]> {
+  const res = await fetch(
+    `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=${limit}&sfw=true`,
+    { signal: AbortSignal.timeout(5000) }
+  );
+  if (!res.ok) return [];
+  const data: any = await res.json();
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+async function searchAnimeMetadata(query: string, limit = 8): Promise<RemoteAnimeMeta[]> {
+  try {
+    const anilist = await searchAniList(query, limit);
+    if (anilist.length > 0) return anilist;
+  } catch {
+    // Fall through to Jikan
+  }
+  try {
+    return await searchJikan(query, limit);
+  } catch {
+    return [];
+  }
+}
+
 async function ensureLocalPosterAndMetadata(
   anime: AnimeEntry,
   state: { animes: AnimeEntry[] },
@@ -203,15 +273,8 @@ async function ensureLocalPosterAndMetadata(
 
     const query = (anime.folderName || anime.title || '').trim();
     if (!query) return false;
-    const res = await fetch(
-      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=1&sfw=true`
-    );
-    if (!res.ok) {
-      failedSyncAt.set(anime.id, Date.now());
-      return false;
-    }
-    const data: any = await res.json();
-    const item = data?.data?.[0];
+    const matches = await searchAnimeMetadata(query, 1);
+    const item = matches[0];
     if (!item) {
       failedSyncAt.set(anime.id, Date.now());
       return false;
@@ -226,7 +289,7 @@ async function ensureLocalPosterAndMetadata(
     anime.studio = anime.studio || item.studios?.[0]?.name;
     anime.genres = anime.genres?.length
       ? anime.genres
-      : item.genres?.map((g: { name: string }) => g.name).slice(0, 4);
+      : item.genres?.map((g) => g.name).slice(0, 4);
     if (!anime.aliases.includes(item.title)) {
       anime.aliases = Array.from(new Set([...anime.aliases, item.title])).slice(0, 4);
     }
@@ -555,6 +618,15 @@ export function anideckLocalApi(): Plugin {
               }
             });
           });
+
+        // GET /api/search-anime?q=... -> Unified AniList primary + Jikan fallback search
+        if (req.url.startsWith('/api/search-anime') && req.method === 'GET') {
+          const u = new URL(req.url, 'http://localhost:5177');
+          const q = (u.searchParams.get('q') || '').trim();
+          const data = q.length >= 2 ? await searchAnimeMetadata(q, 10) : [];
+          res.end(JSON.stringify({ data }));
+          return;
+        }
 
         // GET /api/library
         if (req.url.startsWith('/api/library') && req.method === 'GET') {
