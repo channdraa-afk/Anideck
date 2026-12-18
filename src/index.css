@@ -90,7 +90,7 @@
 }
 
 .animate-card-wave {
-  animation: anideckCardWave 540ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: anideckCardWave 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-modal-pop {
@@ -106,19 +106,30 @@
   animation: anideckBarFill 780ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Noticeable 3D Spring Poster Lift on Hover */
+/* Noticeable 3D Spring Poster Lift on Hover (Compositor-Only 60/120fps) */
 .poster-card-spring {
-  transition:
-    transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 250ms ease;
+  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease;
 }
 
 .poster-card-spring:hover {
-  transform: translateY(-9px) scale(1.02);
+  transform: translateY(-7px) scale(1.02);
 }
 
 .poster-card-spring:active {
   transform: translateY(-2px) scale(0.99);
+}
+
+/* Precision Subtle Tactile Lift for Compact Episode Tiles */
+.episode-card-spring {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease;
+}
+
+.episode-card-spring:hover {
+  transform: translateY(-2px);
+}
+
+.episode-card-spring:active {
+  transform: translateY(0) scale(0.99);
 }
 
 .poster-img-zoom {
@@ -127,6 +138,21 @@
 
 .group:hover .poster-img-zoom {
   transform: scale(1.07);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-card-wave,
+  .animate-modal-pop,
+  .animate-backdrop-fade,
+  .animate-bar-fill {
+    animation: none !important;
+  }
+  .poster-card-spring,
+  .episode-card-spring,
+  .poster-img-zoom {
+    transition: none !important;
+  }
 }
 
 /* Kyoto Matcha & Warm Charcoal Scrollbar (#181A18 / #242724 / #8FA882 / #EEEAD7) */

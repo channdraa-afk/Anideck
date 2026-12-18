@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface TactileButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'emerald' | 'amber' | 'sky' | 'rose' | 'slate' | 'white';
+  variant?: 'emerald' | 'amber' | 'slate' | 'white';
   size?: 'sm' | 'md' | 'lg';
   children: React.ReactNode;
 }
@@ -21,16 +21,12 @@ export const TactileButton: React.FC<TactileButtonProps> = ({
     }
   };
 
-  // Paket 1: Kyoto Matcha & Warm Charcoal (#181A18 Charcoal, #242724 Studio Slate, #8FA882 Matcha Sage, #EEEAD7 Parchment Cream)
+  // Kyoto Matcha & Warm Charcoal (#181A18 Charcoal, #242724 Studio Slate, #8FA882 Matcha Sage, #EEEAD7 Parchment Cream)
   const variants = {
     amber:
       'bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] border border-[#A8BF9B] shadow-[0_3px_0_0_#4E6144] active:shadow-none',
     emerald:
       'bg-[#757D6F] hover:bg-[#848D7E] text-[#EEEAD7] border border-[#8E9688] shadow-[0_3px_0_0_#3E433B] active:shadow-none',
-    sky:
-      'bg-[#242724] hover:bg-[#2E322E] text-[#EEEAD7] border border-[#757D6F]/45 shadow-[0_3px_0_0_#0F110F] active:shadow-none',
-    rose:
-      'bg-[#2C302C] hover:bg-[#3A3F3A] text-[#EEEAD7] border border-[#757D6F]/50 shadow-[0_3px_0_0_#0F110F] active:shadow-none',
     slate:
       'bg-[#242724] hover:bg-[#2F332F] text-[#EEEAD7] border border-[#757D6F]/35 shadow-[0_3px_0_0_#0F110F] active:shadow-none',
     white:
