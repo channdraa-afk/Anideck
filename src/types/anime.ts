@@ -37,7 +37,7 @@ export interface AnimeEntry {
   year?: number;
   startedAt?: string;
   completedAt?: string;
-  archivedAt?: string;
+  lastWatchedAt?: string;
   notes?: string;
   watchedEpisodes: string[];
   episodeProgress: Record<string, { seconds: number; duration: number }>;
@@ -54,6 +54,7 @@ export interface LiveMpvState {
   fileName: string | null;
   seconds: number;
   duration: number;
+  paused?: boolean;
 }
 
 export interface JikanAnimeItem {
