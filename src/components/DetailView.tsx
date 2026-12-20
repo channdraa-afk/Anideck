@@ -97,12 +97,55 @@ export const DetailView: React.FC<DetailViewProps> = ({
   const mainEpisodes = useMemo(() => getMainEpisodes(anime.localFiles), [anime.localFiles]);
   const bonusEpisodes = useMemo(() => getBonusEpisodes(anime.localFiles), [anime.localFiles]);
 
-  const visibleMainEpisodes = useMemo(() => {
-    if (episodeFilter === 'unwatched') {
-      return mainEpisodes.filter((f) => !anime.watchedEpisodes.includes(f.episodeLabel));
+  // Merge local playable episodes with watched episodes whose .mkv files were cleaned off disk
+  const displayEpisodes = useMemo(() => {
+    const localLabels = new Set(mainEpisodes.map((f) => f.episodeLabel));
+    const items: Array<{
+      id: string;
+      episodeLabel: string;
+      episodeNum: number;
+      part: string;
+      file: EpisodeFile | null;
+    }> = mainEpisodes.map((f) => ({
+      id: f.id,
+      episodeLabel: f.episodeLabel,
+      episodeNum: f.episodeNum,
+      part: f.part,
+      file: f,
+    }));
+
+    const bonusLabelRe = /^(NCOP|NCED|PV|CM|TRAILER|MENU|SPECIAL)\b/i;
+    for (const label of anime.watchedEpisodes) {
+      if (localLabels.has(label) || bonusLabelRe.test(label)) continue;
+      const numMatch = label.match(/(\d+(?:\.\d+)?)/);
+      items.push({
+        id: `archived-${label}`,
+        episodeLabel: label,
+        episodeNum: numMatch ? parseFloat(numMatch[1]) : 0,
+        part: 'Main',
+        file: null,
+      });
     }
-    return mainEpisodes;
-  }, [mainEpisodes, episodeFilter, anime.watchedEpisodes]);
+
+    items.sort(
+      (a, b) =>
+        a.episodeNum - b.episodeNum ||
+        a.episodeLabel.localeCompare(b.episodeLabel, undefined, { numeric: true })
+    );
+    return items;
+  }, [mainEpisodes, anime.watchedEpisodes]);
+
+  const unwatchedCount = useMemo(
+    () => displayEpisodes.filter((ep) => !anime.watchedEpisodes.includes(ep.episodeLabel)).length,
+    [displayEpisodes, anime.watchedEpisodes]
+  );
+
+  const visibleEpisodes = useMemo(() => {
+    if (episodeFilter === 'unwatched') {
+      return displayEpisodes.filter((ep) => !anime.watchedEpisodes.includes(ep.episodeLabel));
+    }
+    return displayEpisodes;
+  }, [displayEpisodes, episodeFilter, anime.watchedEpisodes]);
 
   const ratioFromClientX = (clientX: number): number => {
     const el = scrubberRef.current;
@@ -587,20 +630,30 @@ export const DetailView: React.FC<DetailViewProps> = ({
         )}
       </section>
 
-      {/* BAND 4: CLICKABLE MAIN EPISODES GRID */}
-      {anime.hasLocalFiles && mainEpisodes.length > 0 && (
+      {/* BAND 4: CLICKABLE MAIN EPISODES GRID (INCLUDES CLEANED WATCHED HISTORY) */}
+      {displayEpisodes.length > 0 && (
         <section className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-black text-[#EEEAD7]">
-                Episodes ({mainEpisodes.length})
-              </h3>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 className="text-lg font-black text-[#EEEAD7]">
+                  Episodes ({displayEpisodes.length})
+                </h3>
+                {mainEpisodes.length > 0 && mainEpisodes.length < displayEpisodes.length && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#242724] border border-[#757D6F]/30 text-[11px] font-extrabold text-[#8FA882] tabular-nums">
+                    {mainEpisodes.length} on disk • {displayEpisodes.length - mainEpisodes.length}{' '}
+                    cleaned
+                  </span>
+                )}
+              </div>
               <p className="text-xs font-bold text-[#EEEAD7]/65">
-                Click any episode card to launch in MPV from your last timestamp.
+                {mainEpisodes.length > 0
+                  ? 'Click any available episode card to launch in MPV from your last timestamp.'
+                  : 'All local .mkv videos were cleaned — your watched episode record stays preserved.'}
               </p>
             </div>
 
-            {anime.watchedEpisodes.length > 0 && mainEpisodes.length > 4 && (
+            {anime.watchedEpisodes.length > 0 && unwatchedCount > 0 && (
               <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#242724] border border-[#757D6F]/30 text-xs font-extrabold">
                 <button
                   onClick={() => setEpisodeFilter('all')}
@@ -610,7 +663,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
                       : 'text-[#EEEAD7]/70 hover:text-[#EEEAD7]'
                   }`}
                 >
-                  All ({mainEpisodes.length})
+                  All ({displayEpisodes.length})
                 </button>
                 <button
                   onClick={() => setEpisodeFilter('unwatched')}
@@ -620,34 +673,36 @@ export const DetailView: React.FC<DetailViewProps> = ({
                       : 'text-[#EEEAD7]/70 hover:text-[#EEEAD7]'
                   }`}
                 >
-                  Unwatched (
-                  {mainEpisodes.filter((f) => !anime.watchedEpisodes.includes(f.episodeLabel)).length}
-                  )
+                  Unwatched ({unwatchedCount})
                 </button>
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {visibleMainEpisodes.map((file, idx) => {
-              const isCurrent = file.episodeLabel === anime.currentEpisodeLabel;
-              const isWatched = anime.watchedEpisodes.includes(file.episodeLabel);
-              const epProg = anime.episodeProgress?.[file.episodeLabel];
+            {visibleEpisodes.map((ep, idx) => {
+              const file = ep.file;
+              const isArchived = !file;
+              const isCurrent = ep.episodeLabel === anime.currentEpisodeLabel;
+              const isWatched = anime.watchedEpisodes.includes(ep.episodeLabel);
+              const epProg = anime.episodeProgress?.[ep.episodeLabel];
               const savedSec = isCurrent ? anime.currentSeconds : epProg?.seconds || 0;
               const epDur = epProg?.duration || anime.durationSeconds || 1420;
               const epPct = Math.min(100, Math.round((savedSec / epDur) * 100));
 
               return (
                 <div
-                  key={file.id}
-                  style={{ animationDelay: `${Math.min(idx * 25, 320)}ms` }}
-                  onClick={() => onPlayMpv(anime, file)}
-                  className={`animate-card-wave episode-card-spring group rounded-2xl border p-4 flex flex-col justify-between gap-3 cursor-pointer ${
-                    isCurrent
-                      ? 'bg-[#242724] text-[#EEEAD7] border-[#8FA882] shadow-lg'
-                      : isWatched
-                        ? 'bg-[#202320] border-[#757D6F]/25 hover:border-[#8FA882]/60 opacity-85 hover:opacity-100'
-                        : 'bg-[#242724] border-[#757D6F]/30 hover:border-[#8FA882]'
+                  key={ep.id}
+                  style={{ animationDelay: `${Math.min(idx * 20, 320)}ms` }}
+                  onClick={file ? () => onPlayMpv(anime, file) : undefined}
+                  className={`animate-card-wave rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                    isArchived
+                      ? 'bg-[#1D201D] border-[#757D6F]/20 opacity-80'
+                      : isCurrent
+                        ? 'episode-card-spring group cursor-pointer bg-[#242724] text-[#EEEAD7] border-[#8FA882] shadow-lg'
+                        : isWatched
+                          ? 'episode-card-spring group cursor-pointer bg-[#202320] border-[#757D6F]/25 hover:border-[#8FA882]/60 opacity-85 hover:opacity-100'
+                          : 'episode-card-spring group cursor-pointer bg-[#242724] border-[#757D6F]/30 hover:border-[#8FA882]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -655,7 +710,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          onToggleWatched(file.episodeLabel);
+                          onToggleWatched(ep.episodeLabel);
                         }}
                         title="Toggle episode watched"
                         className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black cursor-pointer tabular-nums ${
@@ -669,63 +724,82 @@ export const DetailView: React.FC<DetailViewProps> = ({
                         {isWatched ? (
                           <Check className="w-5 h-5 stroke-[3]" />
                         ) : (
-                          <span className="text-sm">{file.episodeLabel}</span>
+                          <span className="text-sm">{ep.episodeLabel}</span>
                         )}
                       </button>
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-black text-[#EEEAD7] group-hover:text-[#8FA882]">
-                            Episode {file.episodeLabel}
+                          <span
+                            className={`text-sm font-black ${
+                              isArchived
+                                ? 'text-[#EEEAD7]/85'
+                                : 'text-[#EEEAD7] group-hover:text-[#8FA882]'
+                            }`}
+                          >
+                            Episode {ep.episodeLabel}
                           </span>
-                          {file.part !== 'Main' && (
+                          {ep.part !== 'Main' && (
                             <span
                               className="px-1.5 py-0.2 rounded bg-[#181A18] border border-[#757D6F]/35 text-[10px] font-extrabold text-[#8FA882] max-w-[80px] truncate"
-                              title={file.part}
+                              title={ep.part}
                             >
-                              {file.part}
+                              {ep.part}
+                            </span>
+                          )}
+                          {isArchived && (
+                            <span className="px-1.5 py-0.2 rounded bg-[#8FA882]/15 border border-[#8FA882]/30 text-[10px] font-extrabold text-[#8FA882]">
+                              Cleaned
                             </span>
                           )}
                         </div>
                         <p className="text-[11px] font-bold truncate text-[#EEEAD7]/70">
-                          {file.sizeMB} MB •{' '}
-                          {savedSec > 5
-                            ? `Stopped at ${formatTime(savedSec)}`
-                            : isWatched
-                              ? 'Watched'
-                              : 'Unwatched'}
+                          {file ? (
+                            <>
+                              {file.sizeMB} MB •{' '}
+                              {savedSec > 5
+                                ? `Stopped at ${formatTime(savedSec)}`
+                                : isWatched
+                                  ? 'Watched'
+                                  : 'Unwatched'}
+                            </>
+                          ) : (
+                            'Watched • Video cleaned'
+                          )}
                         </p>
                       </div>
                     </div>
 
-                    <div
-                      className="flex items-center gap-1 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        onClick={() => onMarkWatchedUpTo(file)}
-                        title={`Mark Episodes 01 to ${file.episodeLabel} as watched`}
-                        className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#757D6F] text-[#EEEAD7]/80 hover:text-[#EEEAD7] cursor-pointer"
+                    {file && (
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <CheckCheck className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          onClick={() => onMarkWatchedUpTo(file)}
+                          title={`Mark Episodes 01 to ${file.episodeLabel} as watched`}
+                          className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#757D6F] text-[#EEEAD7]/80 hover:text-[#EEEAD7] cursor-pointer"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                        </button>
 
-                      <button
-                        onClick={() => onOpenDeleteEpisode(anime, file)}
-                        title={`Delete Ep ${file.episodeLabel} .mkv file (${file.sizeMB} MB)`}
-                        className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#EEEAD7] text-[#EEEAD7]/80 hover:text-[#181A18] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          onClick={() => onOpenDeleteEpisode(anime, file)}
+                          title={`Delete Ep ${file.episodeLabel} .mkv file (${file.sizeMB} MB)`}
+                          className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#EEEAD7] text-[#EEEAD7]/80 hover:text-[#181A18] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
 
-                      <TactileButton
-                        variant={isCurrent ? 'amber' : 'white'}
-                        size="sm"
-                        onClick={() => onPlayMpv(anime, file)}
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                      </TactileButton>
-                    </div>
+                        <TactileButton
+                          variant={isCurrent ? 'amber' : 'white'}
+                          size="sm"
+                          onClick={() => onPlayMpv(anime, file)}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                        </TactileButton>
+                      </div>
+                    )}
                   </div>
 
                   <div className="w-full h-1.5 rounded-full overflow-hidden bg-[#181A18]">
