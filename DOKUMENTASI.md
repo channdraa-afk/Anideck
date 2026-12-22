@@ -82,6 +82,9 @@ npm run build
 - [x] **MPV Fullscreen/Focus & Ponytail Backend Hardening** (23 Desember 2026):
   - **Problem**: MPV selalu terbuka windowed (tanpa `--fs`), tidak langsung fokus/restore saat reuse jendela aktif, tombol `From 00:00` kalah oleh `.watch_later` karena `--start=0` tidak dikirim, `spawn` tanpa handler `'error'`, timer IPC tidak dibersihkan dan `sendMpvCommand` tidak menunggu balasan JSON MPV, `fs.unlinkSync` gagal tanpa tangkapan bila file terkunci MPV, serta `DOKUMENTASI.md` ditulis ulang setiap 2 detik saat polling `/api/mpv-status`.
   - **Solution / State**: Diekstrak `buildMpvArgs()` (`--fs`, `--focus-on=all`, selalu `--start=<n>`, pemisah `--`), reuse window mengirim `window-minimized=false` & `fullscreen=true`, validasi `episodeLabel` + `child.on('error')`, state disimpan setelah launch/reuse berjalan, `runMpvIpc()` membersihkan timer & menunggu `request_id`/`error === 'success'`, `POST /api/delete-videos` menangkap file terkunci (`409` + `lockedFiles`), `saveState(..., syncDocs)` melewati penulisan `DOKUMENTASI.md` pada tick detik biasa, duplikasi `formatMMSS`/sanitizer poster dihapus, dan 7 assert test `buildMpvArgs` ditambahkan (`22` checks total). *(Blind `--ontop` pulse sengaja dilewati agar Alt+Tab tetap aman.)*
+- [x] **Server-Side MPV Poller, Auto-Reattach & Watched Label Precedence Fix** (23 Desember 2026):
+  - **Problem**: Loop polling `2s` hanya hidup di tab Firefox (`src/App.tsx`), sehingga saat tertutup MPV `--fs` fullscreen, *background timer* bisa melambat dan melewatkan menit akhir episode (seperti Frieren Ep 37 yang beku di `924s / 1441s`). Selain itu, `missedMpvPolls >= 3` mematikan pelacakan permanen tanpa re-attach, dan `DetailView.tsx` menampilkan `Stopped MM:SS` lebih dulu dibanding `Watched`.
+  - **Solution / State**: Polling `2s` dipindah ke `server/anideckApi.ts` (`startMpvPoller()`/`pollMpvOnce()`, dibersihkan saat `httpServer` close atau MPV exit), timeout IPC `350ms -> 800ms`, ambang miss `3 -> 5`, serta auto-reattach (`tryReattachMpv()`) via properti `path` MPV pada startup server & `/api/library`. Di `DetailView.tsx`, urutan ternary dibalik (`isWatched` selalu diutamakan) dan tombol berubah menjadi **`All Watched · Mark Completed`** saat seluruh episode sudah selesai.
 
 ---
 
@@ -92,7 +95,7 @@ npm run build
 
 | No | Judul Kanonikal | Alias | Posisi Episode | Menit Terakhir | Progres | Catatan |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **37** / 38 | **00:26** / 24:01 | 36 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
+| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **38** / 38 | **00:00** / 23:40 | 37 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
 | **2** | **86 - EIGHTY SIX** | Lapan Enam, Eighty Six, 86 | Eps **15** / 26 | **05:56** / 23:41 | 4 Eps Selesai | BD 1080p MKV 10-bit (Sub Indo ASS) — Part 1 & Part 2 |
 
 ### 🏆 2. Riwayat Tamat (Completed)

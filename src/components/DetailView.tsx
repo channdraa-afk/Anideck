@@ -137,6 +137,12 @@ export const DetailView: React.FC<DetailViewProps> = ({
     [displayEpisodes, anime.watchedEpisodes]
   );
 
+  const watchedMainCount = displayEpisodes.length - unwatchedCount;
+  const allEpisodesWatched =
+    displayEpisodes.length > 0 &&
+    unwatchedCount === 0 &&
+    (!anime.totalEpisodes || watchedMainCount >= anime.totalEpisodes);
+
   const visibleEpisodes = useMemo(() => {
     if (episodeFilter === 'unwatched') {
       return displayEpisodes.filter((ep) => !anime.watchedEpisodes.includes(ep.episodeLabel));
@@ -323,10 +329,14 @@ export const DetailView: React.FC<DetailViewProps> = ({
               {anime.status !== 'completed' && (
                 <button
                   onClick={() => onOpenComplete(anime)}
-                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer transition-colors duration-150 ${
+                    allEpisodesWatched
+                      ? 'px-3 py-1 rounded-full bg-[#E50914] hover:bg-[#F40612] text-white'
+                      : 'text-[#D4D4D4] hover:text-white'
+                  }`}
                 >
                   <Trophy className="w-3.5 h-3.5" />
-                  <span>Mark Watched</span>
+                  <span>{allEpisodesWatched ? 'All Watched · Mark Completed' : 'Mark Watched'}</span>
                 </button>
               )}
             </div>
@@ -774,10 +784,10 @@ export const DetailView: React.FC<DetailViewProps> = ({
                         {file ? (
                           <span className="text-[#9E9E9E] tabular-nums">
                             {file.sizeMB} MB ·{' '}
-                            {savedSec > 5
-                              ? `Stopped ${formatTime(savedSec)}`
-                              : isWatched
-                                ? 'Watched'
+                            {isWatched
+                              ? 'Watched'
+                              : savedSec > 5
+                                ? `Stopped ${formatTime(savedSec)}`
                                 : 'Unwatched'}
                           </span>
                         ) : (

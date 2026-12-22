@@ -61,6 +61,8 @@ let liveMpv: LiveMpvState = {
 
 let activePlaySession = 0;
 let missedMpvPolls = 0;
+let mpvPollTimer: ReturnType<typeof setInterval> | null = null;
+let mpvPollInFlight = false;
 
 const DEFAULT_STATE: { animes: AnimeEntry[] } = {
   animes: [],
@@ -560,7 +562,7 @@ function runMpvIpc(command: unknown[]): Promise<{ ok: boolean; data: unknown }> 
 
     const timer = setTimeout(() => {
       finish({ ok: false, data: null });
-    }, 350);
+    }, 800);
 
     const finish = (result: { ok: boolean; data: unknown }) => {
       if (settled) return;
@@ -612,10 +614,122 @@ function isSafeAnimeFile(targetPath: string): boolean {
   );
 }
 
+function stopMpvPoller() {
+  if (mpvPollTimer) {
+    clearInterval(mpvPollTimer);
+    mpvPollTimer = null;
+  }
+}
+
+async function pollMpvOnce() {
+  if (mpvPollInFlight || !liveMpv.active || !liveMpv.animeId || !liveMpv.episodeLabel) return;
+  mpvPollInFlight = true;
+  try {
+    const [pos, dur, paused] = await Promise.all([
+      queryMpvProperty('time-pos'),
+      queryMpvProperty('duration'),
+      queryMpvProperty('pause'),
+    ]);
+    if (typeof pos === 'number') {
+      missedMpvPolls = 0;
+      liveMpv.seconds = Math.floor(pos);
+      if (typeof dur === 'number' && dur > 0) liveMpv.duration = Math.floor(dur);
+      if (typeof paused === 'boolean') liveMpv.paused = paused;
+
+      const state = loadState();
+      const anime = state.animes.find((a) => a.id === liveMpv.animeId);
+      if (anime) {
+        const files = anime.folderName ? scanAnimeFolder(anime.folderName) : [];
+        const activeFile = files.find((f) => f.episodeLabel === liveMpv.episodeLabel);
+        const isBonusFile = Boolean(activeFile?.isBonus);
+
+        anime.lastWatchedAt = new Date().toISOString();
+        anime.currentEpisodeLabel = liveMpv.episodeLabel;
+        const parsedNum = parseFloat(liveMpv.episodeLabel);
+        if (!Number.isNaN(parsedNum) && !isBonusFile) anime.currentEpisode = parsedNum;
+        anime.currentSeconds = liveMpv.seconds;
+        anime.durationSeconds = liveMpv.duration;
+        anime.episodeProgress[liveMpv.episodeLabel] = {
+          seconds: liveMpv.seconds,
+          duration: liveMpv.duration,
+        };
+        let markedWatched = false;
+        if (
+          !isBonusFile &&
+          liveMpv.duration > 60 &&
+          liveMpv.seconds / liveMpv.duration >= 0.85 &&
+          !anime.watchedEpisodes.includes(liveMpv.episodeLabel)
+        ) {
+          anime.watchedEpisodes.push(liveMpv.episodeLabel);
+          markedWatched = true;
+        }
+        // Skip rewriting DOKUMENTASI.md on every 2s timestamp tick; sync on watched milestones & exit
+        saveState(state, false, markedWatched);
+      }
+    } else {
+      missedMpvPolls++;
+      if (missedMpvPolls >= 5) {
+        liveMpv.active = false;
+        liveMpv.paused = false;
+        stopMpvPoller();
+        saveState(loadState(), true);
+      }
+    }
+  } finally {
+    mpvPollInFlight = false;
+  }
+}
+
+function startMpvPoller() {
+  if (mpvPollTimer) return;
+  mpvPollTimer = setInterval(() => {
+    void pollMpvOnce();
+  }, 2000);
+  mpvPollTimer.unref?.();
+}
+
+async function tryReattachMpv(): Promise<boolean> {
+  if (liveMpv.active) return true;
+  const mpvPath = await queryMpvProperty('path');
+  if (typeof mpvPath !== 'string' || !mpvPath.trim()) return false;
+
+  const targetResolved = path.resolve(mpvPath).toLowerCase();
+  const state = loadState();
+  for (const anime of state.animes) {
+    if (!anime.folderName) continue;
+    const files = scanAnimeFolder(anime.folderName);
+    const match = files.find((f) => path.resolve(f.fullPath).toLowerCase() === targetResolved);
+    if (match) {
+      const [pos, dur, paused] = await Promise.all([
+        queryMpvProperty('time-pos'),
+        queryMpvProperty('duration'),
+        queryMpvProperty('pause'),
+      ]);
+      missedMpvPolls = 0;
+      liveMpv = {
+        active: true,
+        animeId: anime.id,
+        episodeLabel: match.episodeLabel,
+        fileName: match.fileName,
+        seconds: typeof pos === 'number' ? Math.floor(pos) : anime.currentSeconds || 0,
+        duration: typeof dur === 'number' && dur > 0 ? Math.floor(dur) : anime.durationSeconds || 1420,
+        paused: typeof paused === 'boolean' ? paused : false,
+      };
+      startMpvPoller();
+      return true;
+    }
+  }
+  return false;
+}
+
 export function anideckLocalApi(): Plugin {
   return {
     name: 'anideck-local-api',
     configureServer(server) {
+      // Re-attach automatically if an MPV instance is still playing after a dev server reload
+      void tryReattachMpv();
+      server.httpServer?.once('close', stopMpvPoller);
+
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/')) return next();
 
@@ -672,6 +786,10 @@ export function anideckLocalApi(): Plugin {
             saveState(state);
           }
 
+          if (!liveMpv.active) {
+            await tryReattachMpv();
+          }
+
           enqueueMetadataSync(state.animes, forceRescan);
 
           const enriched = state.animes.map((anime) => {
@@ -697,58 +815,10 @@ export function anideckLocalApi(): Plugin {
           return;
         }
 
-        // GET /api/mpv-status
+        // GET /api/mpv-status (background polling runs in Node so fullscreen MPV throttling never drops progress)
         if (req.url === '/api/mpv-status' && req.method === 'GET') {
-          if (liveMpv.active && liveMpv.animeId && liveMpv.episodeLabel) {
-            const [pos, dur, paused] = await Promise.all([
-              queryMpvProperty('time-pos'),
-              queryMpvProperty('duration'),
-              queryMpvProperty('pause'),
-            ]);
-            if (typeof pos === 'number') {
-              missedMpvPolls = 0;
-              liveMpv.seconds = Math.floor(pos);
-              if (typeof dur === 'number' && dur > 0) liveMpv.duration = Math.floor(dur);
-              if (typeof paused === 'boolean') liveMpv.paused = paused;
-
-              const state = loadState();
-              const anime = state.animes.find((a) => a.id === liveMpv.animeId);
-              if (anime) {
-                const files = anime.folderName ? scanAnimeFolder(anime.folderName) : [];
-                const activeFile = files.find((f) => f.episodeLabel === liveMpv.episodeLabel);
-                const isBonusFile = Boolean(activeFile?.isBonus);
-
-                anime.lastWatchedAt = new Date().toISOString();
-                anime.currentEpisodeLabel = liveMpv.episodeLabel;
-                const parsedNum = parseFloat(liveMpv.episodeLabel);
-                if (!Number.isNaN(parsedNum) && !isBonusFile) anime.currentEpisode = parsedNum;
-                anime.currentSeconds = liveMpv.seconds;
-                anime.durationSeconds = liveMpv.duration;
-                anime.episodeProgress[liveMpv.episodeLabel] = {
-                  seconds: liveMpv.seconds,
-                  duration: liveMpv.duration,
-                };
-                let markedWatched = false;
-                if (
-                  !isBonusFile &&
-                  liveMpv.duration > 60 &&
-                  liveMpv.seconds / liveMpv.duration >= 0.85 &&
-                  !anime.watchedEpisodes.includes(liveMpv.episodeLabel)
-                ) {
-                  anime.watchedEpisodes.push(liveMpv.episodeLabel);
-                  markedWatched = true;
-                }
-                // Skip rewriting DOKUMENTASI.md on every 2s timestamp tick; sync on watched milestones & exit
-                saveState(state, false, markedWatched);
-              }
-            } else {
-              missedMpvPolls++;
-              if (missedMpvPolls >= 3) {
-                liveMpv.active = false;
-                liveMpv.paused = false;
-                saveState(loadState(), true);
-              }
-            }
+          if (liveMpv.active && !mpvPollTimer) {
+            startMpvPoller();
           }
           res.end(JSON.stringify(liveMpv));
           return;
@@ -823,6 +893,7 @@ export function anideckLocalApi(): Plugin {
                 if (mySession === activePlaySession) {
                   liveMpv.active = false;
                   liveMpv.paused = false;
+                  stopMpvPoller();
                 }
               });
 
@@ -830,6 +901,7 @@ export function anideckLocalApi(): Plugin {
                 if (mySession === activePlaySession) {
                   liveMpv.active = false;
                   liveMpv.paused = false;
+                  stopMpvPoller();
                   saveState(loadState(), true);
                 }
               });
@@ -857,6 +929,7 @@ export function anideckLocalApi(): Plugin {
             duration: knownDuration,
             paused: false,
           };
+          startMpvPoller();
 
           if (anime) {
             anime.lastWatchedAt = new Date().toISOString();
