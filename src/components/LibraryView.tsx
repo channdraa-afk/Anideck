@@ -123,13 +123,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {/* Ambient Blurred Poster Lighting Backdrop */}
           {heroAnime.posterUrl && (
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              <img
-                key={`backdrop-${heroAnime.id}`}
-                src={heroAnime.posterUrl}
-                alt=""
-                aria-hidden="true"
-                className="animate-billboard-settle w-full h-full object-cover object-center blur-2xl saturate-125"
-              />
+              <div className="billboard-breathe w-full h-full">
+                <img
+                  key={`backdrop-${heroAnime.id}`}
+                  src={heroAnime.posterUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="animate-billboard-settle w-full h-full object-cover object-center blur-2xl saturate-125"
+                />
+              </div>
               <div className="billboard-fade-left absolute inset-0" />
               <div className="billboard-fade-bottom absolute inset-0" />
             </div>
@@ -307,6 +309,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <Film className="w-10 h-10 text-[#525252]" />
                 </div>
               )}
+              <div aria-hidden="true" className="poster-sheen" />
             </div>
           </div>
         </section>
@@ -499,6 +502,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         <span className="text-xs font-black text-[#D4D4D4]">{anime.title}</span>
                       </div>
                     )}
+                    <div aria-hidden="true" className="poster-sheen" />
 
                     {/* Subtle Top-Right Delete Trigger on Hover */}
                     <div

@@ -192,12 +192,14 @@ export const DetailView: React.FC<DetailViewProps> = ({
       <section className="relative w-full pt-24 pb-10 overflow-hidden">
         {anime.posterUrl && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <img
-              src={anime.posterUrl}
-              alt=""
-              aria-hidden="true"
-              className="animate-billboard-settle w-full h-full object-cover object-center blur-3xl saturate-125"
-            />
+            <div className="billboard-breathe w-full h-full">
+              <img
+                src={anime.posterUrl}
+                alt=""
+                aria-hidden="true"
+                className="animate-billboard-settle w-full h-full object-cover object-center blur-3xl saturate-125"
+              />
+            </div>
             <div className="billboard-fade-left absolute inset-0" />
             <div className="billboard-fade-bottom absolute inset-0" />
           </div>
@@ -206,15 +208,20 @@ export const DetailView: React.FC<DetailViewProps> = ({
         <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-10 flex flex-col md:flex-row gap-8 md:gap-12 items-start">
           {/* Upright Poster Anchor */}
           <div className="shrink-0 space-y-3 mx-auto md:mx-0">
-            <div className="animate-hero-rise w-44 sm:w-52 aspect-[2/3] rounded-lg overflow-hidden bg-[#1D1D1D] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)]">
+            <div className="animate-hero-rise group relative w-44 sm:w-52 aspect-[2/3] rounded-lg overflow-hidden bg-[#1D1D1D] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)]">
               {anime.posterUrl ? (
-                <img src={anime.posterUrl} alt={anime.title} className="w-full h-full object-cover" />
+                <img
+                  src={anime.posterUrl}
+                  alt={anime.title}
+                  className="poster-img-zoom w-full h-full object-cover"
+                />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
                   <Film className="w-10 h-10 text-[#525252] mb-2" />
                   <span className="font-black text-xs text-[#D4D4D4]">{anime.title}</span>
                 </div>
               )}
+              <div aria-hidden="true" className="poster-sheen" />
             </div>
             <div className="flex items-center justify-center md:justify-start gap-4 text-[11px] font-bold text-[#9E9E9E]">
               <button

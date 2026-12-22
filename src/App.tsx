@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import { TactileButton } from './components/TactileButton';
 import { LibraryView } from './components/LibraryView';
 import { DetailView } from './components/DetailView';
 import { Modals } from './components/Modals';
+import { IntroSplash } from './components/IntroSplash';
 import {
   deduplicateJikanParts,
   formatDiskSize,
@@ -32,6 +33,8 @@ import type {
   LiveMpvState,
   SceneBookmark,
 } from './types/anime';
+
+const INTRO_STORAGE_KEY = 'anideck_intro_seen';
 
 function getRecencyKey(anime: AnimeEntry): string {
   return anime.lastWatchedAt || anime.startedAt || '';
@@ -60,6 +63,33 @@ export function App() {
   const [syncingMetadata, setSyncingMetadata] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem(INTRO_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+  });
+  const [introRunKey, setIntroRunKey] = useState<number>(0);
+  const [heroRevealKey, setHeroRevealKey] = useState<number>(0);
+
+  const handleIntroRevealStart = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    setHeroRevealKey((k) => k + 1);
+  }, []);
+
+  const handleIntroDone = useCallback(() => {
+    setShowIntro(false);
+  }, []);
+
+  const handleReplayIntro = () => {
+    setIntroRunKey((k) => k + 1);
+    setShowIntro(true);
+  };
 
   // Scene Bookmark input state
   const [bookmarkNote, setBookmarkNote] = useState<string>('');
@@ -163,6 +193,7 @@ export function App() {
   // Keyboard shortcuts: Ctrl+K, '/', Esc (modal -> back to library), and live MPV playback controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showIntro) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const isInput = tag === 'INPUT' || tag === 'TEXTAREA';
       const hasOpenModal = Boolean(
@@ -204,6 +235,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    showIntro,
     showAddModal,
     rematchingAnime,
     completingAnime,
@@ -992,6 +1024,14 @@ export function App() {
         onChange={handleImportBackup}
       />
 
+      {showIntro && (
+        <IntroSplash
+          key={`intro-${introRunKey}`}
+          onRevealStart={handleIntroRevealStart}
+          onDone={handleIntroDone}
+        />
+      )}
+
       {toast && (
         <div
           role="status"
@@ -1019,9 +1059,15 @@ export function App() {
         <div className="max-w-7xl mx-auto px-5 sm:px-10 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-5">
             <button
-              onClick={() => setSelectedId(null)}
+              onClick={(e) => {
+                if (e.shiftKey) {
+                  handleReplayIntro();
+                } else {
+                  setSelectedId(null);
+                }
+              }}
               className="flex items-center gap-2.5 cursor-pointer group text-left"
-              title="Back to Library"
+              title="Back to Library (Shift+Click to replay intro)"
             >
               <img
                 src="/icon.png"
@@ -1173,6 +1219,7 @@ export function App() {
 
       {!selectedAnime ? (
         <LibraryView
+          key={`lib-${heroRevealKey}`}
           heroAnime={heroAnime}
           collectorStats={collectorStats}
           tabCounts={tabCounts}
@@ -1200,6 +1247,7 @@ export function App() {
         />
       ) : (
         <DetailView
+          key={`detail-${heroRevealKey}`}
           anime={selectedAnime}
           smartNext={getSmartNextEpisode(selectedAnime)}
           bookmarkNote={bookmarkNote}

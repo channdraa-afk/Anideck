@@ -29,8 +29,184 @@
 }
 
 /* ============================================================================
-   ANIDECK NAKED CINEMA MOTION SYSTEM (COMPOSITOR-ONLY 60/120FPS)
+   ANIDECK NAKED CINEMA INTRO & MOTION SYSTEM (COMPOSITOR-ONLY 60/120FPS)
    ============================================================================ */
+
+@keyframes anideckIntroStageExit {
+  0%,
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes anideckIntroAura {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.7;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes anideckIntroMarkPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes anideckIntroStrokeDraw {
+  0% {
+    stroke-dashoffset: 122;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes anideckIntroRibbonDraw {
+  0% {
+    stroke-dashoffset: 38;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes anideckIntroSlitReveal {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 50% 0 50%);
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: scale(1);
+  }
+}
+
+@keyframes anideckIntroBeamSweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.2;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes anideckIntroBeamGlint {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(420%);
+  }
+}
+
+@keyframes anideckIntroTagline {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes anideckGlowBreathe {
+  0% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1.09);
+  }
+}
+
+.intro-stage-exit {
+  transform-origin: center center;
+  animation: anideckIntroStageExit 1960ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.intro-aura {
+  animation: anideckIntroAura 1600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.intro-mark-pop {
+  animation: anideckIntroMarkPop 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.intro-stroke-draw {
+  stroke-dasharray: 122;
+  stroke-dashoffset: 122;
+  animation: anideckIntroStrokeDraw 560ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+}
+
+.intro-ribbon-draw {
+  stroke-dasharray: 38;
+  stroke-dashoffset: 38;
+  animation: anideckIntroRibbonDraw 420ms cubic-bezier(0.16, 1, 0.3, 1) 280ms forwards;
+}
+
+.intro-slit-reveal {
+  animation: anideckIntroSlitReveal 680ms cubic-bezier(0.22, 1, 0.36, 1) 430ms both;
+}
+
+.intro-beam-sweep {
+  transform-origin: left center;
+  animation: anideckIntroBeamSweep 540ms cubic-bezier(0.16, 1, 0.3, 1) 760ms both;
+}
+
+.intro-beam-glint {
+  animation: anideckIntroBeamGlint 620ms cubic-bezier(0.22, 1, 0.36, 1) 780ms both;
+}
+
+.intro-tagline {
+  animation: anideckIntroTagline 450ms cubic-bezier(0.22, 1, 0.36, 1) 1040ms both;
+}
+
+.intro-skip-hint {
+  animation: anideckIntroTagline 420ms cubic-bezier(0.22, 1, 0.36, 1) 900ms both;
+}
+
+/* Slow ambient breathing motion for full-bleed hero poster glow */
+.billboard-breathe {
+  transform-origin: center center;
+  animation: anideckGlowBreathe 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
 
 @keyframes anideckBillboardSettle {
   0% {
@@ -174,6 +350,34 @@
   transform: scale(1.06);
 }
 
+/* Collectible Diagonal Slipcase Sheen on Poster Hover (Compositor-Only) */
+.poster-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.poster-sheen::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 62%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.group:hover .poster-sheen::before {
+  transform: translateX(140%) skewX(-18deg);
+}
+
 /* Open Hairline Episode Row Subtle Lift */
 .episode-row-spring {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
@@ -209,6 +413,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .intro-stage-exit,
+  .intro-aura,
+  .intro-mark-pop,
+  .intro-stroke-draw,
+  .intro-ribbon-draw,
+  .intro-slit-reveal,
+  .intro-beam-sweep,
+  .intro-beam-glint,
+  .intro-tagline,
+  .intro-skip-hint,
+  .billboard-breathe,
   .animate-billboard-settle,
   .animate-page-enter,
   .animate-hero-rise,
@@ -221,7 +436,8 @@
   }
   .poster-card-spring,
   .episode-row-spring,
-  .poster-img-zoom {
+  .poster-img-zoom,
+  .poster-sheen::before {
     transition: none !important;
   }
 }
