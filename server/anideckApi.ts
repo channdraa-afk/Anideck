@@ -785,6 +785,7 @@ export function anideckLocalApi(): Plugin {
             const args = [
               `--input-ipc-server=${IPC_PIPE}`,
               '--save-position-on-quit',
+              '--watch-later-options=start',
               `--watch-later-directory=${WATCH_LATER_DIR}`,
               '--write-filename-in-watch-later-config',
             ];
