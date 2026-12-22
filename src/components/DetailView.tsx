@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Film,
   FolderOpen,
   Play,
@@ -15,7 +14,6 @@ import {
   Star,
   Trash2,
   Trophy,
-  Tv,
   X,
 } from 'lucide-react';
 import { TactileButton } from './TactileButton';
@@ -76,7 +74,6 @@ export const DetailView: React.FC<DetailViewProps> = ({
   const [episodeFilter, setEpisodeFilter] = useState<'all' | 'unwatched'>('all');
   const [showBonus, setShowBonus] = useState<boolean>(false);
 
-  // Smooth pointer-drag scrubber state (commits to API once on pointerUp)
   const scrubberRef = useRef<HTMLDivElement | null>(null);
   const [draggingSec, setDraggingSec] = useState<number | null>(null);
   const [hoverTime, setHoverTime] = useState<{ sec: number; pct: number } | null>(null);
@@ -157,17 +154,14 @@ export const DetailView: React.FC<DetailViewProps> = ({
 
   const handleScrubberPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    const sec = Math.round(ratioFromClientX(e.clientX) * duration);
-    setDraggingSec(sec);
+    setDraggingSec(Math.round(ratioFromClientX(e.clientX) * duration));
   };
 
   const handleScrubberPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const ratio = ratioFromClientX(e.clientX);
     const sec = Math.round(ratio * duration);
     setHoverTime({ sec, pct: Math.round(ratio * 100) });
-    if (draggingSec !== null) {
-      setDraggingSec(sec);
-    }
+    if (draggingSec !== null) setDraggingSec(sec);
   };
 
   const handleScrubberPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -193,96 +187,110 @@ export const DetailView: React.FC<DetailViewProps> = ({
   };
 
   return (
-    <main
-      key={`detail-${anime.id}`}
-      className="animate-page-enter max-w-6xl mx-auto px-4 sm:px-6 pt-7 space-y-6"
-    >
-      {/* BAND 1: FLAT EDITORIAL SERIES HERO */}
-      <section className="bg-[#242724] rounded-3xl border border-[#757D6F]/35 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)] p-6 sm:p-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Poster & Actions */}
-          <div className="lg:col-span-3 flex flex-col items-center sm:items-start gap-2.5">
-            <div className="relative w-48 sm:w-full max-w-[220px] aspect-[2/3] rounded-2xl overflow-hidden shadow-2xl ring-2 ring-[#EEEAD7]/20 bg-[#181A18]">
+    <main key={`detail-${anime.id}`} className="animate-page-enter">
+      {/* BAND 1: FULL-BLEED ATMOSPHERIC SERIES HERO (NAKED, ZERO OUTER BOX) */}
+      <section className="relative w-full pt-24 pb-10 overflow-hidden">
+        {anime.posterUrl && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <img
+              src={anime.posterUrl}
+              alt=""
+              aria-hidden="true"
+              className="animate-billboard-settle w-full h-full object-cover object-center blur-3xl saturate-125"
+            />
+            <div className="billboard-fade-left absolute inset-0" />
+            <div className="billboard-fade-bottom absolute inset-0" />
+          </div>
+        )}
+
+        <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-10 flex flex-col md:flex-row gap-8 md:gap-12 items-start">
+          {/* Upright Poster Anchor */}
+          <div className="shrink-0 space-y-3 mx-auto md:mx-0">
+            <div className="animate-hero-rise w-44 sm:w-52 aspect-[2/3] rounded-lg overflow-hidden bg-[#1D1D1D] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)]">
               {anime.posterUrl ? (
-                <img
-                  src={anime.posterUrl}
-                  alt={anime.title}
-                  className="w-full h-full object-cover"
-                />
+                <img src={anime.posterUrl} alt={anime.title} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
-                  <Film className="w-12 h-12 text-[#757D6F] mb-2" />
-                  <span className="font-black text-sm text-[#EEEAD7]">{anime.title}</span>
+                  <Film className="w-10 h-10 text-[#525252] mb-2" />
+                  <span className="font-black text-xs text-[#D4D4D4]">{anime.title}</span>
                 </div>
               )}
             </div>
-
-            <div className="w-48 sm:w-full max-w-[220px] flex items-center gap-2">
+            <div className="flex items-center justify-center md:justify-start gap-4 text-[11px] font-bold text-[#9E9E9E]">
               <button
                 onClick={() => onOpenRematch(anime)}
-                className="flex-1 px-3 py-2 rounded-xl bg-[#181A18] hover:bg-[#2E322E] border border-[#757D6F]/35 text-xs font-extrabold text-[#EEEAD7] flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+                className="inline-flex items-center gap-1 hover:text-white cursor-pointer transition-colors duration-150"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[#8FA882]" />
-                <span>Poster</span>
+                <RefreshCw className="w-3 h-3" />
+                <span>Change Poster</span>
               </button>
               {anime.folderName && (
                 <button
                   onClick={() => onOpenFolder(anime.folderName)}
-                  className="px-3 py-2 rounded-xl bg-[#181A18] hover:bg-[#2E322E] border border-[#757D6F]/35 text-xs font-extrabold text-[#EEEAD7] flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-95"
-                  title={`Open anime/${anime.folderName} in Explorer`}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer transition-colors duration-150"
                 >
-                  <FolderOpen className="w-3.5 h-3.5 text-[#8FA882]" />
+                  <FolderOpen className="w-3 h-3" />
+                  <span>Open Folder</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Right Column: Metadata, Status, Primary Play & Inline Notes */}
-          <div className="lg:col-span-9 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#757D6F]/25 pb-5">
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  {(anime.personalRating || anime.score) && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#EEEAD7] text-[#181A18] text-xs font-black flex items-center gap-1 tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-[#181A18] text-[#181A18]" />
-                      {anime.personalRating ? `${anime.personalRating}/10` : anime.score}
-                    </span>
-                  )}
-                  {anime.studio && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#181A18] border border-[#757D6F]/35 text-[#EEEAD7] text-xs font-extrabold">
-                      {anime.studio}
-                    </span>
-                  )}
-                  {anime.genres?.map((g) => (
-                    <span
-                      key={g}
-                      className="px-2.5 py-0.5 rounded-full bg-[#181A18] text-[#EEEAD7]/75 text-xs font-bold"
-                    >
-                      {g}
-                    </span>
-                  ))}
-                  {anime.hasLocalFiles && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#8FA882]/20 text-[#8FA882] text-xs font-extrabold tabular-nums">
-                      {formatDiskSize(anime.totalDiskMB)} on Disk
-                    </span>
-                  )}
-                </div>
+          {/* Series Metadata & Primary Actions */}
+          <div className="flex-1 min-w-0 space-y-5 w-full">
+            <div
+              style={{ animationDelay: '40ms' }}
+              className="animate-hero-rise flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-extrabold text-[#B3B3B3] tabular-nums"
+            >
+              {(anime.personalRating || anime.score) && (
+                <span className="inline-flex items-center gap-1 text-white">
+                  <Star className="w-3.5 h-3.5 fill-white text-white" />
+                  {anime.personalRating ? `${anime.personalRating}/10` : anime.score}
+                </span>
+              )}
+              {anime.studio && (
+                <>
+                  <span className="text-white/25">/</span>
+                  <span>{anime.studio}</span>
+                </>
+              )}
+              {anime.genres && anime.genres.length > 0 && (
+                <>
+                  <span className="text-white/25">/</span>
+                  <span>{anime.genres.join(' · ')}</span>
+                </>
+              )}
+              {anime.hasLocalFiles && (
+                <>
+                  <span className="text-white/25">/</span>
+                  <span className="text-[#E5E5E5]">{formatDiskSize(anime.totalDiskMB)} local</span>
+                </>
+              )}
+            </div>
 
-                <h2 className="text-2xl sm:text-4xl font-black text-[#EEEAD7] tracking-tight">
-                  {anime.title}
-                </h2>
-              </div>
+            <h1
+              style={{ animationDelay: '90ms' }}
+              className="animate-hero-rise text-3xl sm:text-5xl font-black text-white tracking-[-0.03em] leading-[1.05]"
+            >
+              {anime.title}
+            </h1>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-1 rounded-xl bg-[#181A18] border border-[#757D6F]/30">
-                  {(
-                    [
-                      { id: 'watching', label: 'Watching' },
-                      { id: 'completed', label: 'Watched' },
-                      { id: 'plan', label: 'Watchlist' },
-                      { id: 'on_hold', label: 'On Hold' },
-                    ] as const
-                  ).map((st) => (
+            {/* Underline Status Bar */}
+            <div
+              style={{ animationDelay: '130ms' }}
+              className="animate-hero-rise flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-3"
+            >
+              <div className="flex flex-wrap items-center gap-5">
+                {(
+                  [
+                    { id: 'watching', label: 'Watching' },
+                    { id: 'completed', label: 'Watched' },
+                    { id: 'plan', label: 'Watchlist' },
+                    { id: 'on_hold', label: 'On Hold' },
+                  ] as const
+                ).map((st) => {
+                  const active = anime.status === st.id;
+                  return (
                     <button
                       key={st.id}
                       onClick={() =>
@@ -292,32 +300,35 @@ export const DetailView: React.FC<DetailViewProps> = ({
                           lastWatchedAt: new Date().toISOString(),
                         })
                       }
-                      className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-transform active:scale-95 ${
-                        anime.status === st.id
-                          ? 'bg-[#EEEAD7] text-[#181A18] shadow-sm'
-                          : 'text-[#EEEAD7]/70 hover:text-[#EEEAD7]'
+                      className={`relative pb-3 -mb-[13px] text-xs font-extrabold cursor-pointer transition-colors duration-150 ${
+                        active ? 'text-white' : 'text-[#9E9E9E] hover:text-[#E5E5E5]'
                       }`}
                     >
                       {st.label}
+                      {active && (
+                        <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E50914] rounded-full" />
+                      )}
                     </button>
-                  ))}
-                </div>
-
-                {anime.status !== 'completed' && (
-                  <TactileButton
-                    variant="amber"
-                    size="sm"
-                    onClick={() => onOpenComplete(anime)}
-                  >
-                    <Trophy className="w-3.5 h-3.5" />
-                    <span>Mark Watched</span>
-                  </TactileButton>
-                )}
+                  );
+                })}
               </div>
+
+              {anime.status !== 'completed' && (
+                <button
+                  onClick={() => onOpenComplete(anime)}
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Mark Watched</span>
+                </button>
+              )}
             </div>
 
-            {/* Primary Play & Archive Row */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Primary Play Row */}
+            <div
+              style={{ animationDelay: '170ms' }}
+              className="animate-hero-rise flex flex-wrap items-center justify-between gap-3 pt-1"
+            >
               <div className="flex flex-wrap items-center gap-3">
                 {anime.hasLocalFiles ? (
                   <>
@@ -328,17 +339,16 @@ export const DetailView: React.FC<DetailViewProps> = ({
                           size="lg"
                           onClick={() => onPlayMpv(anime, smartNext.file, 0)}
                         >
-                          <Play className="w-5 h-5 fill-current" />
+                          <Play className="w-4 h-4 fill-current" />
                           <span>Play Next: Ep {smartNext.episodeLabel}</span>
                         </TactileButton>
                         <TactileButton
                           variant="white"
-                          size="md"
+                          size="lg"
                           onClick={() => onPlayMpv(anime)}
                         >
                           <span>
-                            Resume Ep {anime.currentEpisodeLabel} (
-                            {formatTime(anime.currentSeconds)})
+                            Resume {anime.currentEpisodeLabel} ({formatTime(anime.currentSeconds)})
                           </span>
                         </TactileButton>
                       </>
@@ -348,10 +358,9 @@ export const DetailView: React.FC<DetailViewProps> = ({
                         size="lg"
                         onClick={() => onPlayMpv(anime)}
                       >
-                        <Play className="w-5 h-5 fill-current" />
+                        <Play className="w-4 h-4 fill-current" />
                         <span>
-                          Play in MPV (Ep {anime.currentEpisodeLabel} •{' '}
-                          {formatTime(anime.currentSeconds)})
+                          Play Ep {anime.currentEpisodeLabel} • {formatTime(anime.currentSeconds)}
                         </span>
                       </TactileButton>
                     )}
@@ -362,93 +371,81 @@ export const DetailView: React.FC<DetailViewProps> = ({
                         size="md"
                         onClick={() => onPlayMpv(anime, undefined, 0)}
                       >
-                        <span>Start from 00:00</span>
+                        <span>From 00:00</span>
                       </TactileButton>
                     )}
                   </>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <>
                     <TactileButton
                       variant="amber"
-                      size="md"
+                      size="lg"
                       onClick={() => onPrepareFolder(anime)}
                     >
                       <FolderOpen className="w-4 h-4" />
                       <span>
-                        {anime.folderName
-                          ? `Open Folder "${anime.folderName}"`
-                          : 'Prepare Folder in anime/'}
+                        {anime.folderName ? `Open "${anime.folderName}"` : 'Prepare Folder'}
                       </span>
                     </TactileButton>
-
                     <TactileButton
-                      variant="emerald"
-                      size="md"
+                      variant="white"
+                      size="lg"
                       onClick={() => onStepEpisode(anime, 1)}
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>+1 Episode Done</span>
                     </TactileButton>
-                  </div>
+                  </>
                 )}
               </div>
 
-              <TactileButton
-                variant="slate"
-                size="sm"
-                onClick={() => onOpenDeleteTarget(anime)}
-              >
-                <Trash2 className="w-4 h-4 text-[#EEEAD7]" />
-                <span>Archive / Delete...</span>
+              <TactileButton variant="slate" size="sm" onClick={() => onOpenDeleteTarget(anime)}>
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Archive / Clean</span>
               </TactileButton>
             </div>
 
-            {/* Inline Editable Notes (zero extra modal needed!) */}
-            <div className="pt-1">
-              <input
-                type="text"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                onBlur={handleSaveNotes}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  }
-                }}
-                placeholder="Add a personal note (quality, subtitle, thoughts)..."
-                className="w-full px-3.5 py-2 rounded-xl bg-[#181A18]/80 border border-[#757D6F]/25 focus:border-[#8FA882] text-xs font-bold text-[#EEEAD7]/85 placeholder:text-[#EEEAD7]/40 focus:outline-none"
-              />
-            </div>
+            {/* Inline Naked Note Field */}
+            <input
+              type="text"
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onBlur={handleSaveNotes}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              placeholder="Personal note (edition, subtitle, thoughts)..."
+              className="w-full max-w-xl py-1.5 bg-transparent border-b border-white/[0.1] focus:border-white/45 text-xs font-bold text-[#C4C4C4] placeholder:text-[#666666] focus:outline-none"
+            />
           </div>
         </div>
       </section>
 
-      {/* BAND 2: PROGRESS & DRAGGABLE TIMELINE STRIP (FLAT ON #181A18 CANVAS) */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="p-5 rounded-2xl bg-[#242724] border border-[#757D6F]/30 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-[#EEEAD7]/70 flex items-center gap-1.5">
-              <Tv className="w-4 h-4 text-[#8FA882]" />
-              Episode Progress
-            </span>
-            <span className="px-2 py-0.5 rounded bg-[#8FA882]/20 text-xs font-extrabold text-[#8FA882] tabular-nums">
-              {anime.watchedEpisodes.length} / {anime.totalEpisodes || '?'} Done
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-3xl sm:text-4xl font-black text-[#EEEAD7]">
-                Ep {anime.currentEpisodeLabel}
+      {/* BODY CONTENT ON PURE #141414 CANVAS */}
+      <div className="max-w-7xl mx-auto px-5 sm:px-10 space-y-10 pb-12">
+        {/* BAND 2: NAKED PLAYBACK & DRAGGABLE SCRUBBER DECK */}
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-8 border-y border-white/[0.08] py-6">
+          <div className="md:col-span-5 flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#737373]">
+                Current Position
               </span>
-              <span className="text-sm font-extrabold text-[#EEEAD7]/60">
-                of {anime.totalEpisodes || '?'}
-              </span>
+              <div className="flex items-baseline gap-2 tabular-nums">
+                <span className="text-3xl font-black text-white">
+                  Ep {anime.currentEpisodeLabel}
+                </span>
+                <span className="text-sm font-bold text-[#737373]">
+                  / {anime.totalEpisodes || '?'}
+                </span>
+              </div>
+              <p className="text-[11px] font-bold text-[#9E9E9E] tabular-nums">
+                {anime.watchedEpisodes.length} watched
+                {anime.totalEpisodes ? ` · ${Math.max(0, anime.totalEpisodes - anime.watchedEpisodes.length)} left` : ''}
+              </p>
             </div>
-
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <TactileButton
-                variant="slate"
+                variant="emerald"
                 size="sm"
                 onClick={() => onStepEpisode(anime, -1)}
                 title="Previous Episode"
@@ -465,59 +462,48 @@ export const DetailView: React.FC<DetailViewProps> = ({
               </TactileButton>
             </div>
           </div>
-        </div>
 
-        {/* Interactive Pointer-Draggable Timeline Scrubber */}
-        <div className="p-5 rounded-2xl bg-[#242724] border border-[#757D6F]/30 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-[#EEEAD7]/70 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#8FA882]" />
-              Saved Timestamp
-            </span>
-            <span className="px-2 py-0.5 rounded bg-[#8FA882] text-xs font-extrabold text-[#181A18] tabular-nums">
-              {progressPct}%
-            </span>
-          </div>
+          <div className="md:col-span-7 space-y-3 md:border-l md:border-white/[0.08] md:pl-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-baseline gap-2 tabular-nums">
+                <span className="text-2xl font-black text-white">{formatTime(activeSeconds)}</span>
+                <span className="text-xs font-bold text-[#737373]">
+                  / {formatTime(duration)} · {progressPct}%
+                </span>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-3xl sm:text-4xl font-black text-[#EEEAD7]">
-                {formatTime(activeSeconds)}
-              </span>
-              <span className="text-sm font-extrabold text-[#EEEAD7]/60">
-                / {formatTime(duration)}
-              </span>
+              <div className="flex items-center gap-1.5 tabular-nums">
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={editMin}
+                  onChange={(e) => setEditMin(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleManualTimeSave()}
+                  className="w-11 py-1 text-center font-extrabold text-xs bg-transparent border-b border-white/20 focus:border-white text-white focus:outline-none"
+                  title="Minutes"
+                />
+                <span className="font-black text-[#737373]">:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={editSec}
+                  onChange={(e) => setEditSec(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleManualTimeSave()}
+                  className="w-11 py-1 text-center font-extrabold text-xs bg-transparent border-b border-white/20 focus:border-white text-white focus:outline-none"
+                  title="Seconds"
+                />
+                <button
+                  onClick={handleManualTimeSave}
+                  className="ml-1 px-2.5 py-1 rounded text-[11px] font-black text-[#E5E5E5] hover:text-white hover:bg-white/10 cursor-pointer"
+                >
+                  Set
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 tabular-nums">
-              <input
-                type="number"
-                min={0}
-                max={240}
-                value={editMin}
-                onChange={(e) => setEditMin(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleManualTimeSave()}
-                className="w-12 px-2 py-1 text-center font-black text-sm rounded-xl bg-[#181A18] border border-[#757D6F]/40 text-[#EEEAD7]"
-                title="Minutes"
-              />
-              <span className="font-black text-[#EEEAD7]/60">:</span>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                value={editSec}
-                onChange={(e) => setEditSec(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleManualTimeSave()}
-                className="w-12 px-2 py-1 text-center font-black text-sm rounded-xl bg-[#181A18] border border-[#757D6F]/40 text-[#EEEAD7]"
-                title="Seconds"
-              />
-              <TactileButton variant="amber" size="sm" onClick={handleManualTimeSave}>
-                Set
-              </TactileButton>
-            </div>
-          </div>
-
-          <div className="space-y-2">
+            {/* Naked 3px Crimson Drag Scrubber */}
             <div
               ref={scrubberRef}
               onPointerDown={handleScrubberPointerDown}
@@ -526,360 +512,393 @@ export const DetailView: React.FC<DetailViewProps> = ({
               onPointerLeave={() => {
                 if (draggingSec === null) setHoverTime(null);
               }}
-              className="group relative w-full h-3.5 rounded-full bg-[#121412] border border-[#757D6F]/30 cursor-pointer flex items-center touch-none select-none"
+              className="group relative w-full py-2 cursor-pointer flex items-center touch-none select-none"
               title="Click or drag anywhere on the timeline to seek"
             >
               {hoverTime && (
                 <span
-                  style={{ left: `${Math.min(94, Math.max(6, hoverTime.pct))}%` }}
-                  className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#EEEAD7] text-[#181A18] text-[10px] font-black tabular-nums shadow"
+                  style={{ left: `${Math.min(95, Math.max(5, hoverTime.pct))}%` }}
+                  className="pointer-events-none absolute -top-6 -translate-x-1/2 px-2 py-0.5 rounded bg-white text-[#141414] text-[10px] font-black tabular-nums shadow"
                 >
                   {formatTime(hoverTime.sec)}
                 </span>
               )}
-              <div
-                className="relative h-full bg-[#8FA882] rounded-full flex items-center justify-end"
-                style={{ width: `${Math.max(3, progressPct)}%` }}
-              >
-                <span className="w-4 h-4 rounded-full bg-[#EEEAD7] border-2 border-[#181A18] shadow-md transition-transform duration-150 group-hover:scale-125 translate-x-1.5" />
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-[11px] font-extrabold text-[#EEEAD7]/70">
-              <button
-                onClick={() => onUpdateTimestamp(anime, 0)}
-                className="hover:text-[#EEEAD7] cursor-pointer"
-              >
-                Reset 00:00
-              </button>
-              <button
-                onClick={() => onUpdateTimestamp(anime, (anime.currentSeconds || 0) + 85)}
-                className="hover:text-[#8FA882] cursor-pointer"
-              >
-                +85s (Skip OP)
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* BAND 3: SCENE BOOKMARKS STRIP */}
-      <section className="p-4 sm:p-5 rounded-2xl bg-[#242724] border border-[#757D6F]/30 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Bookmark className="w-4 h-4 text-[#8FA882]" />
-            <h4 className="text-xs font-black uppercase tracking-wider text-[#EEEAD7]">
-              Scene Bookmarks
-            </h4>
-          </div>
-          <div className="flex items-center gap-2 flex-1 sm:flex-initial max-w-md">
-            <input
-              type="text"
-              value={bookmarkNote}
-              onChange={(e) => setBookmarkNote(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && onAddBookmark()}
-              placeholder={`Label for Ep ${anime.currentEpisodeLabel} at ${formatTime(anime.currentSeconds)}...`}
-              className="flex-1 px-3 py-1.5 rounded-xl bg-[#181A18] border border-[#757D6F]/40 text-xs font-bold text-[#EEEAD7] placeholder:text-[#EEEAD7]/45 focus:outline-none focus:border-[#8FA882]"
-            />
-            <TactileButton variant="amber" size="sm" onClick={onAddBookmark}>
-              <Plus className="w-3.5 h-3.5" />
-              <span>Save Scene</span>
-            </TactileButton>
-          </div>
-        </div>
-
-        {anime.bookmarks && anime.bookmarks.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {anime.bookmarks.map((bm) => {
-              const epFile = anime.localFiles?.find((f) => f.episodeLabel === bm.episodeLabel);
-              return (
+              <div className="relative w-full h-[3px] group-hover:h-[4px] bg-white/15 rounded-full flex items-center">
                 <div
-                  key={bm.id}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#181A18] border border-[#757D6F]/35 text-xs font-bold"
+                  className="relative h-full bg-[#E50914] rounded-full flex items-center justify-end"
+                  style={{ width: `${Math.max(1.5, progressPct)}%` }}
                 >
-                  <button
-                    onClick={() => {
-                      if (epFile) {
-                        onPlayMpv(anime, epFile, bm.seconds);
-                      } else {
-                        onSaveUpdate({
-                          ...anime,
-                          currentEpisodeLabel: bm.episodeLabel,
-                          currentSeconds: bm.seconds,
-                        });
-                      }
-                    }}
-                    className="flex items-center gap-1.5 text-left hover:opacity-85 cursor-pointer"
-                  >
-                    <Play className="w-3 h-3 text-[#8FA882] fill-current" />
-                    <span className="font-black text-[#8FA882] tabular-nums">
-                      Ep {bm.episodeLabel} • {formatTime(bm.seconds)}
-                    </span>
-                    <span className="text-[#EEEAD7]/75">— {bm.label}</span>
-                  </button>
-                  <button
-                    onClick={() => onDeleteBookmark(bm.id)}
-                    className="text-[#EEEAD7]/50 hover:text-[#EEEAD7] cursor-pointer"
-                    aria-label="Delete bookmark"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <span className="w-3 h-3 rounded-full bg-[#E50914] shadow-md transition-transform duration-150 scale-75 group-hover:scale-110 translate-x-1.5" />
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* BAND 4: CLICKABLE MAIN EPISODES GRID (INCLUDES CLEANED WATCHED HISTORY) */}
-      {displayEpisodes.length > 0 && (
-        <section className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h3 className="text-lg font-black text-[#EEEAD7]">
-                  Episodes ({displayEpisodes.length})
-                </h3>
-                {mainEpisodes.length > 0 && mainEpisodes.length < displayEpisodes.length && (
-                  <span className="px-2 py-0.5 rounded-md bg-[#242724] border border-[#757D6F]/30 text-[11px] font-extrabold text-[#8FA882] tabular-nums">
-                    {mainEpisodes.length} on disk • {displayEpisodes.length - mainEpisodes.length}{' '}
-                    cleaned
-                  </span>
-                )}
               </div>
-              <p className="text-xs font-bold text-[#EEEAD7]/65">
-                {mainEpisodes.length > 0
-                  ? 'Click any available episode card to launch in MPV from your last timestamp.'
-                  : 'All local .mkv videos were cleaned — your watched episode record stays preserved.'}
-              </p>
             </div>
 
-            {anime.watchedEpisodes.length > 0 && unwatchedCount > 0 && (
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#242724] border border-[#757D6F]/30 text-xs font-extrabold">
+            <div className="flex items-center justify-between gap-4 text-[11px] font-bold text-[#9E9E9E]">
+              <div className="flex items-center gap-4">
                 <button
-                  onClick={() => setEpisodeFilter('all')}
-                  className={`px-3 py-1 rounded-lg cursor-pointer ${
-                    episodeFilter === 'all'
-                      ? 'bg-[#EEEAD7] text-[#181A18]'
-                      : 'text-[#EEEAD7]/70 hover:text-[#EEEAD7]'
-                  }`}
+                  onClick={() => onUpdateTimestamp(anime, 0)}
+                  className="hover:text-white cursor-pointer"
                 >
-                  All ({displayEpisodes.length})
+                  Reset 00:00
                 </button>
                 <button
-                  onClick={() => setEpisodeFilter('unwatched')}
-                  className={`px-3 py-1 rounded-lg cursor-pointer ${
-                    episodeFilter === 'unwatched'
-                      ? 'bg-[#EEEAD7] text-[#181A18]'
-                      : 'text-[#EEEAD7]/70 hover:text-[#EEEAD7]'
-                  }`}
+                  onClick={() => onUpdateTimestamp(anime, (anime.currentSeconds || 0) + 85)}
+                  className="hover:text-white cursor-pointer"
                 >
-                  Unwatched ({unwatchedCount})
+                  +85s Skip OP
                 </button>
+              </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <Bookmark className="w-3 h-3 text-[#9E9E9E] shrink-0" />
+                <input
+                  type="text"
+                  value={bookmarkNote}
+                  onChange={(e) => setBookmarkNote(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && onAddBookmark()}
+                  placeholder="Save scene label..."
+                  className="w-32 sm:w-44 bg-transparent border-b border-white/15 focus:border-white text-[11px] font-bold text-[#E5E5E5] placeholder:text-[#666666] focus:outline-none"
+                />
+                <button
+                  onClick={onAddBookmark}
+                  className="inline-flex items-center gap-1 text-white hover:text-[#E50914] font-extrabold cursor-pointer shrink-0 transition-colors duration-150"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Pin</span>
+                </button>
+              </div>
+            </div>
+
+            {anime.bookmarks && anime.bookmarks.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {anime.bookmarks.map((bm) => {
+                  const epFile = anime.localFiles?.find((f) => f.episodeLabel === bm.episodeLabel);
+                  return (
+                    <span
+                      key={bm.id}
+                      className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-white/[0.06] text-[11px] font-bold"
+                    >
+                      <button
+                        onClick={() => {
+                          if (epFile) onPlayMpv(anime, epFile, bm.seconds);
+                          else
+                            onSaveUpdate({
+                              ...anime,
+                              currentEpisodeLabel: bm.episodeLabel,
+                              currentSeconds: bm.seconds,
+                            });
+                        }}
+                        className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer"
+                      >
+                        <span className="text-[#E50914] font-black tabular-nums">
+                          {bm.episodeLabel} · {formatTime(bm.seconds)}
+                        </span>
+                        <span className="text-[#D4D4D4]">{bm.label}</span>
+                      </button>
+                      <button
+                        onClick={() => onDeleteBookmark(bm.id)}
+                        className="text-[#737373] hover:text-white cursor-pointer"
+                        aria-label="Delete bookmark"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
+        </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {visibleEpisodes.map((ep, idx) => {
-              const file = ep.file;
-              const isArchived = !file;
-              const isCurrent = ep.episodeLabel === anime.currentEpisodeLabel;
-              const isWatched = anime.watchedEpisodes.includes(ep.episodeLabel);
-              const epProg = anime.episodeProgress?.[ep.episodeLabel];
-              const savedSec = isCurrent ? anime.currentSeconds : epProg?.seconds || 0;
-              const epDur = epProg?.duration || anime.durationSeconds || 1420;
-              const epPct = Math.min(100, Math.round((savedSec / epDur) * 100));
+        {/* BAND 3: ANIDECK SIGNATURE — EPISODE MARATHON STRIP (01..38 AT A GLANCE) */}
+        {displayEpisodes.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-[0.16em] text-[#737373]">
+              <span>Marathon Map</span>
+              <span className="tabular-nums text-[#9E9E9E]">
+                {mainEpisodes.length} on disk · {displayEpisodes.length - mainEpisodes.length} cleaned
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {displayEpisodes.map((ep) => {
+                const isCurrent = ep.episodeLabel === anime.currentEpisodeLabel;
+                const isWatched = anime.watchedEpisodes.includes(ep.episodeLabel);
+                const onDisk = Boolean(ep.file);
 
-              return (
-                <div
-                  key={ep.id}
-                  style={{ animationDelay: `${Math.min(idx * 20, 320)}ms` }}
-                  onClick={file ? () => onPlayMpv(anime, file) : undefined}
-                  className={`animate-card-wave rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
-                    isArchived
-                      ? 'bg-[#1D201D] border-[#757D6F]/20 opacity-80'
-                      : isCurrent
-                        ? 'episode-card-spring group cursor-pointer bg-[#242724] text-[#EEEAD7] border-[#8FA882] shadow-lg'
+                return (
+                  <button
+                    key={`map-${ep.id}`}
+                    onClick={() => {
+                      if (ep.file) onPlayMpv(anime, ep.file);
+                      else onToggleWatched(ep.episodeLabel);
+                    }}
+                    title={
+                      onDisk
+                        ? `Play Episode ${ep.episodeLabel}`
+                        : `Episode ${ep.episodeLabel} (Watched • Cleaned)`
+                    }
+                    className={`min-w-[36px] h-8 px-1.5 rounded text-[11px] font-extrabold tabular-nums cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${
+                      isCurrent
+                        ? 'bg-white text-[#141414] ring-2 ring-[#E50914]'
                         : isWatched
-                          ? 'episode-card-spring group cursor-pointer bg-[#202320] border-[#757D6F]/25 hover:border-[#8FA882]/60 opacity-85 hover:opacity-100'
-                          : 'episode-card-spring group cursor-pointer bg-[#242724] border-[#757D6F]/30 hover:border-[#8FA882]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                          ? onDisk
+                            ? 'bg-white/20 text-white hover:bg-white/30'
+                            : 'bg-white/[0.06] text-[#9E9E9E] hover:bg-white/[0.12]'
+                          : 'bg-transparent text-[#D4D4D4] border border-white/15 hover:border-white hover:text-white'
+                    }`}
+                  >
+                    {ep.episodeLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* BAND 4: OPEN HAIRLINE EPISODE LIST */}
+        {displayEpisodes.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+              <div className="flex items-baseline gap-3">
+                <h3 className="text-lg font-black text-white">
+                  Episodes ({displayEpisodes.length})
+                </h3>
+                <span className="text-xs font-bold text-[#737373]">
+                  {mainEpisodes.length > 0
+                    ? 'Click any row to launch in MPV'
+                    : 'Local video files cleaned — watch record preserved'}
+                </span>
+              </div>
+
+              {anime.watchedEpisodes.length > 0 && unwatchedCount > 0 && (
+                <div className="flex items-center gap-5 text-xs font-extrabold">
+                  <button
+                    onClick={() => setEpisodeFilter('all')}
+                    className={`relative pb-3 -mb-[13px] cursor-pointer ${
+                      episodeFilter === 'all' ? 'text-white' : 'text-[#9E9E9E] hover:text-white'
+                    }`}
+                  >
+                    All ({displayEpisodes.length})
+                    {episodeFilter === 'all' && (
+                      <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E50914]" />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setEpisodeFilter('unwatched')}
+                    className={`relative pb-3 -mb-[13px] cursor-pointer ${
+                      episodeFilter === 'unwatched'
+                        ? 'text-white'
+                        : 'text-[#9E9E9E] hover:text-white'
+                    }`}
+                  >
+                    Unwatched ({unwatchedCount})
+                    {episodeFilter === 'unwatched' && (
+                      <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E50914]" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="divide-y divide-white/[0.06]">
+              {visibleEpisodes.map((ep, idx) => {
+                const file = ep.file;
+                const isArchived = !file;
+                const isCurrent = ep.episodeLabel === anime.currentEpisodeLabel;
+                const isWatched = anime.watchedEpisodes.includes(ep.episodeLabel);
+                const epProg = anime.episodeProgress?.[ep.episodeLabel];
+                const savedSec = isCurrent ? anime.currentSeconds : epProg?.seconds || 0;
+                const epDur = epProg?.duration || anime.durationSeconds || 1420;
+                const epPct = Math.min(100, Math.round((savedSec / epDur) * 100));
+
+                return (
+                  <div
+                    key={ep.id}
+                    style={{ animationDelay: `${Math.min(idx * 18, 280)}ms` }}
+                    onClick={file ? () => onPlayMpv(anime, file) : undefined}
+                    className={`animate-card-wave relative flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 py-3.5 px-3 transition-colors duration-150 ${
+                      isArchived
+                        ? 'opacity-65 hover:opacity-90'
+                        : `episode-row-spring group cursor-pointer hover:bg-white/[0.045] ${
+                            isCurrent ? 'bg-white/[0.05]' : ''
+                          }`
+                    }`}
+                  >
+                    {/* Anideck Crimson Left Bar on Current Episode */}
+                    {isCurrent && (
+                      <span className="absolute left-0 top-2 bottom-2 w-[2px] bg-[#E50914] rounded-full" />
+                    )}
+
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleWatched(ep.episodeLabel);
                         }}
                         title="Toggle episode watched"
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black cursor-pointer tabular-nums ${
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors duration-150 ${
                           isWatched
-                            ? 'bg-[#8FA882] text-[#181A18]'
+                            ? 'bg-white/15 text-white hover:bg-white/25'
                             : isCurrent
-                              ? 'bg-[#EEEAD7] text-[#181A18]'
-                              : 'bg-[#181A18] text-[#EEEAD7] border border-[#757D6F]/30'
+                              ? 'border border-[#E50914] text-[#E50914]'
+                              : 'border border-white/20 text-[#9E9E9E] hover:border-white hover:text-white'
                         }`}
                       >
                         {isWatched ? (
-                          <Check className="w-5 h-5 stroke-[3]" />
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
                         ) : (
-                          <span className="text-sm">{ep.episodeLabel}</span>
+                          <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
                         )}
                       </button>
 
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`text-sm font-black ${
-                              isArchived
-                                ? 'text-[#EEEAD7]/85'
-                                : 'text-[#EEEAD7] group-hover:text-[#8FA882]'
-                            }`}
-                          >
-                            Episode {ep.episodeLabel}
+                      <span
+                        className={`w-14 text-sm font-black tabular-nums shrink-0 ${
+                          isCurrent ? 'text-white' : isArchived ? 'text-[#9E9E9E]' : 'text-[#E5E5E5]'
+                        }`}
+                      >
+                        Ep {ep.episodeLabel}
+                      </span>
+
+                      <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold">
+                        {ep.part !== 'Main' && (
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#9E9E9E]">
+                            {ep.part}
                           </span>
-                          {ep.part !== 'Main' && (
-                            <span
-                              className="px-1.5 py-0.2 rounded bg-[#181A18] border border-[#757D6F]/35 text-[10px] font-extrabold text-[#8FA882] max-w-[80px] truncate"
-                              title={ep.part}
-                            >
-                              {ep.part}
-                            </span>
-                          )}
-                          {isArchived && (
-                            <span className="px-1.5 py-0.2 rounded bg-[#8FA882]/15 border border-[#8FA882]/30 text-[10px] font-extrabold text-[#8FA882]">
-                              Cleaned
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-bold truncate text-[#EEEAD7]/70">
-                          {file ? (
-                            <>
-                              {file.sizeMB} MB •{' '}
-                              {savedSec > 5
-                                ? `Stopped at ${formatTime(savedSec)}`
-                                : isWatched
-                                  ? 'Watched'
-                                  : 'Unwatched'}
-                            </>
-                          ) : (
-                            'Watched • Video cleaned'
-                          )}
-                        </p>
+                        )}
+                        {file ? (
+                          <span className="text-[#9E9E9E] tabular-nums">
+                            {file.sizeMB} MB ·{' '}
+                            {savedSec > 5
+                              ? `Stopped ${formatTime(savedSec)}`
+                              : isWatched
+                                ? 'Watched'
+                                : 'Unwatched'}
+                          </span>
+                        ) : (
+                          <span className="text-[#737373]">Watched · Video cleaned</span>
+                        )}
+                        {isCurrent && (
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#E50914]">
+                            Current
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {file && (
+                    {/* Thin Inline Progress Bar */}
+                    <div className="hidden sm:block w-24 h-[2px] bg-white/10 rounded-full overflow-hidden shrink-0">
                       <div
-                        className="flex items-center gap-1 shrink-0"
+                        className={`h-full rounded-full ${
+                          isWatched ? 'bg-white/60' : 'bg-[#E50914]'
+                        }`}
+                        style={{
+                          width: `${isWatched ? 100 : savedSec > 5 ? Math.max(6, epPct) : 0}%`,
+                        }}
+                      />
+                    </div>
+
+                    {file ? (
+                      <div
+                        className="flex items-center gap-1 shrink-0 opacity-75 group-hover:opacity-100 transition-opacity duration-150"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           onClick={() => onMarkWatchedUpTo(file)}
                           title={`Mark Episodes 01 to ${file.episodeLabel} as watched`}
-                          className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#757D6F] text-[#EEEAD7]/80 hover:text-[#EEEAD7] cursor-pointer"
+                          className="p-1.5 rounded text-[#9E9E9E] hover:text-white hover:bg-white/10 cursor-pointer"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
                         </button>
-
                         <button
                           onClick={() => onOpenDeleteEpisode(anime, file)}
-                          title={`Delete Ep ${file.episodeLabel} .mkv file (${file.sizeMB} MB)`}
-                          className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#EEEAD7] text-[#EEEAD7]/80 hover:text-[#181A18] cursor-pointer"
+                          title={`Delete Ep ${file.episodeLabel} .mkv (${file.sizeMB} MB)`}
+                          className="p-1.5 rounded text-[#9E9E9E] hover:text-white hover:bg-white/10 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-
-                        <TactileButton
-                          variant={isCurrent ? 'amber' : 'white'}
-                          size="sm"
+                        <button
                           onClick={() => onPlayMpv(anime, file)}
+                          className={`ml-1 px-3 py-1.5 rounded text-[11px] font-black inline-flex items-center gap-1 cursor-pointer ${
+                            isCurrent
+                              ? 'bg-white text-[#141414] hover:bg-[#E5E5E5]'
+                              : 'bg-white/10 text-white hover:bg-white hover:text-[#141414]'
+                          }`}
                         >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                        </TactileButton>
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Play</span>
+                        </button>
                       </div>
+                    ) : (
+                      <span className="text-[10px] font-black uppercase tracking-widest text-[#737373] shrink-0">
+                        Cleaned
+                      </span>
                     )}
                   </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-                  <div className="w-full h-1.5 rounded-full overflow-hidden bg-[#181A18]">
-                    <div
-                      className={`h-full rounded-full ${
-                        isWatched ? 'bg-[#8FA882]' : 'bg-[#EEEAD7]'
-                      }`}
-                      style={{
-                        width: `${isWatched ? 100 : savedSec > 5 ? Math.max(6, epPct) : 0}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+        {/* BAND 5: COLLAPSIBLE EXTRAS & BONUS */}
+        {anime.hasLocalFiles && bonusEpisodes.length > 0 && (
+          <section className="pt-2 space-y-3 border-t border-white/[0.06]">
+            <button
+              onClick={() => setShowBonus((v) => !v)}
+              className="pt-4 inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-[#9E9E9E] hover:text-white cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#E50914] transition-transform duration-200 ${
+                  showBonus ? 'rotate-90' : ''
+                }`}
+              />
+              <span>Extras &amp; Bonus ({bonusEpisodes.length})</span>
+            </button>
 
-      {/* BAND 5: SEPARATED EXTRAS & BONUS SHELF (NCOP / NCED / PV) */}
-      {anime.hasLocalFiles && bonusEpisodes.length > 0 && (
-        <section className="pt-2 space-y-3">
-          <button
-            onClick={() => setShowBonus((v) => !v)}
-            className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#EEEAD7]/70 hover:text-[#EEEAD7] cursor-pointer"
-          >
-            <ChevronRight
-              className={`w-4 h-4 text-[#8FA882] transition-transform duration-200 ${
-                showBonus ? 'rotate-90' : ''
-              }`}
-            />
-            <span>Extras &amp; Bonus ({bonusEpisodes.length})</span>
-          </button>
-
-          {showBonus && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {bonusEpisodes.map((file) => (
-                <div
-                  key={file.id}
-                  onClick={() => onPlayMpv(anime, file)}
-                  className="episode-card-spring rounded-2xl bg-[#202320] border border-[#757D6F]/25 hover:border-[#8FA882] p-3.5 flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="px-2 py-1 rounded-lg bg-[#181A18] border border-[#757D6F]/30 text-[10px] font-black text-[#8FA882] shrink-0">
-                      BONUS
-                    </span>
-                    <div className="min-w-0">
-                      <span className="text-sm font-black text-[#EEEAD7] block truncate">
+            {showBonus && (
+              <div className="divide-y divide-white/[0.06]">
+                {bonusEpisodes.map((file) => (
+                  <div
+                    key={file.id}
+                    onClick={() => onPlayMpv(anime, file)}
+                    className="episode-row-spring flex items-center justify-between gap-4 py-3 px-3 hover:bg-white/[0.04] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#E50914] shrink-0">
+                        Bonus
+                      </span>
+                      <span className="text-sm font-extrabold text-[#F2F2F2] truncate">
                         {file.episodeLabel}
                       </span>
-                      <span className="text-[11px] font-bold text-[#EEEAD7]/60">
+                      <span className="text-xs font-bold text-[#737373] tabular-nums">
                         {file.sizeMB} MB
                       </span>
                     </div>
-                  </div>
-                  <div
-                    className="flex items-center gap-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      onClick={() => onOpenDeleteEpisode(anime, file)}
-                      title={`Delete ${file.fileName} (${file.sizeMB} MB)`}
-                      className="p-1.5 rounded-lg bg-[#181A18] hover:bg-[#EEEAD7] text-[#EEEAD7]/70 hover:text-[#181A18] cursor-pointer"
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    <TactileButton
-                      variant="slate"
-                      size="sm"
-                      onClick={() => onPlayMpv(anime, file)}
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                    </TactileButton>
+                      <button
+                        onClick={() => onOpenDeleteEpisode(anime, file)}
+                        title={`Delete ${file.fileName} (${file.sizeMB} MB)`}
+                        className="p-1.5 rounded text-[#9E9E9E] hover:text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <TactileButton
+                        variant="emerald"
+                        size="sm"
+                        onClick={() => onPlayMpv(anime, file)}
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                      </TactileButton>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
     </main>
   );
 };

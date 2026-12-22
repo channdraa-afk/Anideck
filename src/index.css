@@ -4,18 +4,19 @@
 
 @layer base {
   body {
-    background-color: #181A18;
-    color: #EEEAD7;
+    background-color: #141414;
+    color: #F2F2F2;
     font-family: 'Nunito', sans-serif;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
   ::selection {
-    background-color: #8FA882;
-    color: #181A18;
+    background-color: #E50914;
+    color: #FFFFFF;
   }
 
-  /* Ban native browser number input spin arrows */
+  /* Hide native browser number input spin arrows */
   input[type='number']::-webkit-inner-spin-button,
   input[type='number']::-webkit-outer-spin-button {
     -webkit-appearance: none;
@@ -28,13 +29,24 @@
 }
 
 /* ============================================================================
-   EMIL KOWALSKI SPRING PHYSICS & STAGGERED CHOREOGRAPHY (COMPOSITOR-ONLY 60FPS)
+   ANIDECK NAKED CINEMA MOTION SYSTEM (COMPOSITOR-ONLY 60/120FPS)
    ============================================================================ */
+
+@keyframes anideckBillboardSettle {
+  0% {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+  100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+}
 
 @keyframes anideckPageEnter {
   0% {
     opacity: 0;
-    transform: translateY(22px) scale(0.975);
+    transform: translateY(16px) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -42,13 +54,21 @@
   }
 }
 
+@keyframes anideckHeroRise {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes anideckCardWave {
   0% {
     opacity: 0;
-    transform: translateY(28px) scale(0.92);
-  }
-  70% {
-    opacity: 1;
+    transform: translateY(22px) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -59,11 +79,22 @@
 @keyframes anideckModalPop {
   0% {
     opacity: 0;
-    transform: translateY(20px) scale(0.89);
+    transform: translateY(16px) scale(0.93);
   }
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes anideckDockPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 24px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
   }
 }
 
@@ -85,92 +116,131 @@
   }
 }
 
+.animate-billboard-settle {
+  animation: anideckBillboardSettle 1200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .animate-page-enter {
-  animation: anideckPageEnter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: anideckPageEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-hero-rise {
+  animation: anideckHeroRise 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-card-wave {
-  animation: anideckCardWave 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: anideckCardWave 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-modal-pop {
-  animation: anideckModalPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: anideckModalPop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.animate-dock-pop {
+  animation: anideckDockPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-backdrop-fade {
-  animation: anideckBackdropFade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: anideckBackdropFade 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-bar-fill {
   transform-origin: left center;
-  animation: anideckBarFill 780ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: anideckBarFill 680ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-/* Noticeable 3D Spring Poster Lift on Hover (Compositor-Only 60/120fps) */
+/* Frameless Netflix-style Floating Poster Hover (Compositor-Only) */
 .poster-card-spring {
-  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease;
+  position: relative;
+  z-index: 1;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  will-change: transform;
 }
 
 .poster-card-spring:hover {
-  transform: translateY(-7px) scale(1.02);
+  z-index: 20;
+  transform: translateY(-6px) scale(1.055);
 }
 
 .poster-card-spring:active {
-  transform: translateY(-2px) scale(0.99);
-}
-
-/* Precision Subtle Tactile Lift for Compact Episode Tiles */
-.episode-card-spring {
-  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease;
-}
-
-.episode-card-spring:hover {
-  transform: translateY(-2px);
-}
-
-.episode-card-spring:active {
-  transform: translateY(0) scale(0.99);
+  transform: translateY(-2px) scale(1.02);
 }
 
 .poster-img-zoom {
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .group:hover .poster-img-zoom {
-  transform: scale(1.07);
+  transform: scale(1.06);
+}
+
+/* Open Hairline Episode Row Subtle Lift */
+.episode-row-spring {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.episode-row-spring:hover {
+  transform: translateX(3px);
+}
+
+.episode-row-spring:active {
+  transform: translateX(1px) scale(0.995);
+}
+
+/* Smooth Ambient Cinema Vignette Mask for Full-Bleed Backdrops */
+.billboard-fade-bottom {
+  background: linear-gradient(
+    to bottom,
+    rgba(20, 20, 20, 0.45) 0%,
+    rgba(20, 20, 20, 0.18) 38%,
+    rgba(20, 20, 20, 0.82) 78%,
+    #141414 100%
+  );
+}
+
+.billboard-fade-left {
+  background: linear-gradient(
+    to right,
+    #141414 0%,
+    rgba(20, 20, 20, 0.85) 36%,
+    rgba(20, 20, 20, 0.3) 68%,
+    transparent 100%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-billboard-settle,
   .animate-page-enter,
+  .animate-hero-rise,
   .animate-card-wave,
   .animate-modal-pop,
+  .animate-dock-pop,
   .animate-backdrop-fade,
   .animate-bar-fill {
     animation: none !important;
   }
   .poster-card-spring,
-  .episode-card-spring,
+  .episode-row-spring,
   .poster-img-zoom {
     transition: none !important;
   }
 }
 
-/* Kyoto Matcha & Warm Charcoal Scrollbar (#181A18 / #242724 / #8FA882 / #EEEAD7) */
+/* Matte Cinema Scrollbar */
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #181A18;
+  background: #141414;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #363B36;
+  background: #303030;
   border-radius: 9999px;
-  border: 2px solid #181A18;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #8FA882;
+  background: #E50914;
 }

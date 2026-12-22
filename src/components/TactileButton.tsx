@@ -6,6 +6,7 @@ interface TactileButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   children: React.ReactNode;
 }
 
+// Flat naked cinema buttons: crisp white primary CTA, frosted translucent secondary, zero chunky 3D lip
 export const TactileButton: React.FC<TactileButtonProps> = ({
   variant = 'amber',
   size = 'md',
@@ -21,22 +22,21 @@ export const TactileButton: React.FC<TactileButtonProps> = ({
     }
   };
 
-  // Kyoto Matcha & Warm Charcoal (#181A18 Charcoal, #242724 Studio Slate, #8FA882 Matcha Sage, #EEEAD7 Parchment Cream)
   const variants = {
     amber:
-      'bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] border border-[#A8BF9B] shadow-[0_3px_0_0_#4E6144] active:shadow-none',
-    emerald:
-      'bg-[#757D6F] hover:bg-[#848D7E] text-[#EEEAD7] border border-[#8E9688] shadow-[0_3px_0_0_#3E433B] active:shadow-none',
-    slate:
-      'bg-[#242724] hover:bg-[#2F332F] text-[#EEEAD7] border border-[#757D6F]/35 shadow-[0_3px_0_0_#0F110F] active:shadow-none',
+      'bg-white hover:bg-[#E5E5E5] text-[#141414] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.65)]',
     white:
-      'bg-[#EEEAD7] hover:bg-[#F7F4E8] text-[#181A18] border border-[#D4CEB6] shadow-[0_3px_0_0_#757D6F] active:shadow-none',
+      'bg-white/15 hover:bg-white/25 text-[#F2F2F2] backdrop-blur-md',
+    emerald:
+      'bg-white/[0.08] hover:bg-white/[0.16] text-[#F2F2F2]',
+    slate:
+      'bg-transparent hover:bg-white/[0.1] text-[#D4D4D4] hover:text-white',
   };
 
   const sizes = {
-    sm: 'px-3.5 py-1.5 text-xs font-extrabold rounded-xl tracking-tight',
-    md: 'px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl tracking-tight',
-    lg: 'px-6 py-3.5 text-sm sm:text-base font-black rounded-2xl tracking-tight',
+    sm: 'px-3 py-1.5 text-xs font-extrabold rounded-md',
+    md: 'px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-md',
+    lg: 'px-6 py-3 text-sm sm:text-base font-black rounded-md',
   };
 
   return (
@@ -45,9 +45,9 @@ export const TactileButton: React.FC<TactileButtonProps> = ({
       disabled={disabled}
       onClick={handleClick}
       style={{
-        transition: 'transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 150ms ease',
+        transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, background-color 150ms ease',
       }}
-      className={`relative inline-flex items-center justify-center gap-2 cursor-pointer select-none hover:-translate-y-[1.5px] active:translate-y-[2px] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`relative inline-flex items-center justify-center gap-2 cursor-pointer select-none hover:scale-[1.02] active:scale-[0.96] disabled:opacity-45 disabled:cursor-not-allowed disabled:transform-none ${variants[variant]} ${sizes[size]} ${className}`}
     >
       {children}
     </button>

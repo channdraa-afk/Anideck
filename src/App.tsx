@@ -59,6 +59,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [syncingMetadata, setSyncingMetadata] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   // Scene Bookmark input state
   const [bookmarkNote, setBookmarkNote] = useState<string>('');
@@ -105,6 +106,13 @@ export function App() {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 28);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   const fetchLibrary = async (rescan = false) => {
@@ -975,7 +983,7 @@ export function App() {
   }, [animes, activeTab, catalogSearch, sortBy]);
 
   return (
-    <div className="min-h-screen bg-[#181A18] text-[#EEEAD7] pb-24 selection:bg-[#8FA882] selection:text-[#181A18]">
+    <div className="min-h-screen bg-[#141414] text-[#F2F2F2] pb-24 selection:bg-[#E50914] selection:text-white">
       <input
         ref={fileImportRef}
         type="file"
@@ -988,120 +996,66 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-modal-pop fixed bottom-6 right-6 z-50 bg-[#EEEAD7] text-[#181A18] px-5 py-3.5 rounded-2xl border-2 border-[#8FA882] shadow-[0_16px_40px_rgba(0,0,0,0.55)] flex items-center gap-3 font-extrabold text-xs sm:text-sm"
+          className={`animate-modal-pop fixed right-6 z-50 bg-[#1F1F1F]/95 backdrop-blur-md text-[#F2F2F2] px-4 py-3 rounded-lg border border-white/10 shadow-[0_16px_40px_rgba(0,0,0,0.75)] flex items-center gap-2.5 font-extrabold text-xs sm:text-sm ${
+            liveMpv.active ? 'bottom-24' : 'bottom-6'
+          }`}
         >
-          <Sparkles className="w-4 h-4 text-[#4E6144] shrink-0" />
+          <Sparkles className="w-4 h-4 text-[#E50914] shrink-0" />
           <span>{toast}</span>
         </div>
       )}
 
-      {/* STICKY HEADER & LIVE MPV REMOTE */}
-      <header className="sticky top-0 z-30 bg-[#181A18]/90 backdrop-blur-md border-b border-[#757D6F]/25">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+      {/* TRANSPARENT-TO-SOLID CINEMA HEADER */}
+      <header
+        style={{
+          transition: 'background-color 280ms ease, border-color 280ms ease',
+        }}
+        className={`fixed top-0 inset-x-0 z-30 ${
+          scrolled
+            ? 'bg-[#141414]/92 backdrop-blur-md border-b border-white/[0.08]'
+            : 'bg-gradient-to-b from-[#141414]/85 via-[#141414]/45 to-transparent border-b border-transparent'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-5 sm:px-10 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-5">
             <button
               onClick={() => setSelectedId(null)}
-              className="flex items-center gap-3 cursor-pointer group text-left"
+              className="flex items-center gap-2.5 cursor-pointer group text-left"
               title="Back to Library"
             >
               <img
                 src="/icon.png"
                 alt="Anideck"
-                className="w-9 h-9 rounded-xl shadow-md ring-1 ring-[#EEEAD7]/20 group-hover:scale-105 transition-transform duration-200 object-contain"
+                className="w-7 h-7 rounded-md group-hover:scale-105 transition-transform duration-200 object-contain"
               />
-              <div>
-                <span className="text-lg font-black tracking-tight text-[#EEEAD7]">Anideck</span>
-                <p className="text-[11px] font-bold text-[#EEEAD7]/60">
-                  Personal Anime &amp; MPV Companion
-                </p>
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-black tracking-[-0.03em] text-white">
+                  Ani<span className="text-[#E50914]">deck</span>
+                </span>
+                <span
+                  className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.14em] text-[#9E9E9E]"
+                  title={liveMpv.active ? 'MPV IPC connected' : 'MPV IPC standing by'}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      liveMpv.active ? 'bg-[#E50914] animate-pulse' : 'bg-white/25'
+                    }`}
+                  />
+                  {liveMpv.active ? 'Live' : 'MPV'}
+                </span>
               </div>
             </button>
 
             {selectedId && (
-              <TactileButton variant="white" size="sm" onClick={() => setSelectedId(null)}>
-                <ArrowLeft className="w-3.5 h-3.5 text-[#181A18]" />
+              <button
+                onClick={() => setSelectedId(null)}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#B3B3B3] hover:text-white cursor-pointer transition-colors duration-150"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Library</span>
-              </TactileButton>
+              </button>
             )}
           </div>
-
-          {liveMpv.active && (
-            <div className="animate-modal-pop flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#242724] text-[#EEEAD7] border border-[#8FA882]/40 shadow-lg">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  liveMpv.paused ? 'bg-[#EEEAD7]/60' : 'bg-[#8FA882] animate-ping'
-                }`}
-              />
-              <span className="text-xs font-black tracking-wide tabular-nums mr-1">
-                {liveMpv.paused ? 'PAUSED' : 'MPV'} • Ep {liveMpv.episodeLabel} •{' '}
-                {formatTime(liveMpv.seconds)}
-              </span>
-
-              <div className="flex items-center gap-1 border-l border-[#EEEAD7]/15 pl-2">
-                <button
-                  onClick={() => handleSendMpvCommand(['seek', -10, 'relative'], 'Rewind -10s')}
-                  className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] cursor-pointer"
-                  title="Rewind 10s (←)"
-                >
-                  <Rewind className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() =>
-                    handleSendMpvCommand(
-                      ['cycle', 'pause'],
-                      liveMpv.paused ? 'Resumed MPV' : 'Paused MPV'
-                    )
-                  }
-                  className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] cursor-pointer"
-                  title="Pause / Resume (Space)"
-                >
-                  {liveMpv.paused ? (
-                    <Play className="w-3.5 h-3.5 fill-current text-[#8FA882]" />
-                  ) : (
-                    <Pause className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                <button
-                  onClick={() => handleSendMpvCommand(['seek', 10, 'relative'], 'Forward +10s')}
-                  className="px-1.5 py-0.5 rounded-lg hover:bg-[#EEEAD7]/10 text-[#EEEAD7] text-[10px] font-black cursor-pointer tabular-nums"
-                  title="Forward 10s (→)"
-                >
-                  +10s
-                </button>
-                <button
-                  onClick={() =>
-                    handleSendMpvCommand(['seek', 85, 'relative'], 'Skipped Opening (+85s)')
-                  }
-                  className="px-2 py-0.5 rounded-lg bg-[#8FA882] hover:bg-[#9DB590] text-[#181A18] text-[10px] font-black cursor-pointer flex items-center gap-1"
-                  title="Skip Opening +85s (Shift+→)"
-                >
-                  <FastForward className="w-3 h-3" />
-                  <span>Skip OP</span>
-                </button>
-                {liveMpvAnime && liveMpvNextFile && (
-                  <button
-                    onClick={() => handlePlayMpv(liveMpvAnime, liveMpvNextFile, 0)}
-                    className="px-2 py-0.5 rounded-lg bg-[#EEEAD7] hover:bg-[#F7F4E8] text-[#181A18] text-[10px] font-black cursor-pointer flex items-center gap-1"
-                    title={`Switch MPV to Episode ${liveMpvNextFile.episodeLabel}`}
-                  >
-                    <SkipForward className="w-3 h-3" />
-                    <span>Ep {liveMpvNextFile.episodeLabel}</span>
-                  </button>
-                )}
-                {liveMpvAnime && liveMpv.episodeLabel && (
-                  <button
-                    onClick={() =>
-                      handleAddBookmark(liveMpvAnime, liveMpv.episodeLabel!, liveMpv.seconds)
-                    }
-                    className="p-1 rounded-lg hover:bg-[#EEEAD7]/10 text-[#8FA882] cursor-pointer"
-                    title="Bookmark current live timestamp"
-                  >
-                    <Bookmark className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
 
           <div className="flex items-center gap-2">
             <TactileButton
@@ -1110,7 +1064,7 @@ export function App() {
               onClick={() => handleOpenExplorer()}
               title="Open local anime/ folder in Windows Explorer"
             >
-              <FolderOpen className="w-3.5 h-3.5 text-[#8FA882]" />
+              <FolderOpen className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Folder</span>
             </TactileButton>
 
@@ -1123,19 +1077,99 @@ export function App() {
               }}
               title="Sync newly added folders in anime/"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 text-[#EEEAD7] ${syncingMetadata ? 'animate-spin' : ''}`}
-              />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingMetadata ? 'animate-spin' : ''}`} />
               <span>Sync</span>
             </TactileButton>
 
             <TactileButton variant="amber" size="sm" onClick={() => setShowAddModal(true)}>
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Anime</span>
+              <span>Add</span>
             </TactileButton>
           </div>
         </div>
       </header>
+
+      {/* ANIDECK SIGNATURE: FLOATING LIVE MPV CINEMA DOCK (BOTTOM CENTER) */}
+      {liveMpv.active && (
+        <div className="animate-dock-pop fixed bottom-5 left-1/2 z-40 max-w-[calc(100vw-2rem)] flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#181818]/92 backdrop-blur-xl text-[#F2F2F2] border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              liveMpv.paused ? 'bg-white/45' : 'bg-[#E50914] animate-ping'
+            }`}
+          />
+          <span className="text-xs font-black tracking-tight tabular-nums whitespace-nowrap">
+            {liveMpv.paused ? 'PAUSED' : 'LIVE'} · Ep {liveMpv.episodeLabel} ·{' '}
+            {formatTime(liveMpv.seconds)}
+          </span>
+
+          <div className="flex items-center gap-1 border-l border-white/15 pl-2.5">
+            <button
+              onClick={() => handleSendMpvCommand(['seek', -10, 'relative'], 'Rewind -10s')}
+              className="p-1.5 rounded-full hover:bg-white/15 text-[#E5E5E5] hover:text-white cursor-pointer"
+              title="Rewind 10s (←)"
+              aria-label="Rewind 10 seconds"
+            >
+              <Rewind className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() =>
+                handleSendMpvCommand(
+                  ['cycle', 'pause'],
+                  liveMpv.paused ? 'Resumed MPV' : 'Paused MPV'
+                )
+              }
+              className="p-1.5 rounded-full bg-white text-[#141414] hover:bg-[#E5E5E5] cursor-pointer"
+              title="Pause / Resume (Space)"
+              aria-label="Pause or resume MPV"
+            >
+              {liveMpv.paused ? (
+                <Play className="w-3.5 h-3.5 fill-current" />
+              ) : (
+                <Pause className="w-3.5 h-3.5 fill-current" />
+              )}
+            </button>
+            <button
+              onClick={() => handleSendMpvCommand(['seek', 10, 'relative'], 'Forward +10s')}
+              className="px-1.5 py-1 rounded-full hover:bg-white/15 text-[#E5E5E5] hover:text-white text-[10px] font-black cursor-pointer tabular-nums"
+              title="Forward 10s (→)"
+            >
+              +10s
+            </button>
+            <button
+              onClick={() =>
+                handleSendMpvCommand(['seek', 85, 'relative'], 'Skipped Opening (+85s)')
+              }
+              className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+              title="Skip Opening +85s (Shift+→)"
+            >
+              <FastForward className="w-3 h-3" />
+              <span>Skip OP</span>
+            </button>
+            {liveMpvAnime && liveMpvNextFile && (
+              <button
+                onClick={() => handlePlayMpv(liveMpvAnime, liveMpvNextFile, 0)}
+                className="px-2.5 py-1 rounded-full bg-[#E50914] hover:bg-[#F40612] text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                title={`Switch MPV to Episode ${liveMpvNextFile.episodeLabel}`}
+              >
+                <SkipForward className="w-3 h-3" />
+                <span>Ep {liveMpvNextFile.episodeLabel}</span>
+              </button>
+            )}
+            {liveMpvAnime && liveMpv.episodeLabel && (
+              <button
+                onClick={() =>
+                  handleAddBookmark(liveMpvAnime, liveMpv.episodeLabel!, liveMpv.seconds)
+                }
+                className="p-1.5 rounded-full hover:bg-white/15 text-[#D4D4D4] hover:text-white cursor-pointer"
+                title="Bookmark live timestamp"
+                aria-label="Bookmark current timestamp"
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {!selectedAnime ? (
         <LibraryView
@@ -1144,6 +1178,7 @@ export function App() {
           tabCounts={tabCounts}
           filteredAnimes={filteredAnimes}
           loading={loading}
+          mpvActive={liveMpv.active}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           viewMode={viewMode}

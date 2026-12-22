@@ -37,7 +37,7 @@ npm run build
 ## 📦 PILAR 2: STACK & DEPENDENCIES
 
 - **Frontend Core**: React 19 + TypeScript + Vite 6
-- **Styling & Estetika**: Tailwind CSS v3, Google Font **Nunito**, **Kyoto Matcha & Warm Charcoal Palette** (`#181A18` Warm Obsidian Charcoal canvas, `#242724` Elevated Studio Slate cards, `#8FA882` Kyoto Matcha Sage accent, `#EEEAD7` Warm Parchment Cream typography & high-contrast pills), beserta **Noticeable Spring & Staggered Wave Animations** (`cubic-bezier(0.22, 1, 0.36, 1)` & `cubic-bezier(0.34, 1.56, 0.64, 1)`).
+- **Styling & Estetika**: Tailwind CSS v3, Google Font **Nunito**, **Anideck Naked Cinema Palette** (`#141414` matte obsidian canvas, `#181818` elevated modal/dock surface, `#F2F2F2` crisp paper ink, `#9E9E9E` muted ash, `#FFFFFF` primary Play CTA, `#E50914` hairline accent terbatas pada progress bar `2px`, active tab underline, dot `LIVE` MPV & active episode marker), beserta **Compositor-Only Motion System** (`billboard-settle`, `hero-rise`, `card-wave backwards`, `dock-pop`, floating poster hover, dan `prefers-reduced-motion`).
 - **Local Systems Bridge (`server/anideckApi.ts` & `server/episodeParser.ts`)**:
   - `node:fs` & `node:path`: Pemindai otomatis berkas `.mkv` beserta *Natural Float Episode Parser* (`18` ➔ `18.5` ➔ `19`), filter bonus creditless (`NCOP`/`NCED`), guard keamanan `isInsideDir`, dan penulisan state atomik (`.tmp` + `rename`).
   - `node:child_process` & `node:net`: Peluncur `mpv.exe` (deteksi dinamis `LOCALAPPDATA` / `PATH`, pemisah argumen `'--'`), reuse jendela MPV aktif via IPC `loadfile`, serta pembacaan status live (`time-pos`, `duration`, `pause`).
@@ -73,6 +73,9 @@ npm run build
 - [x] **4-Batch Ponytail Audit, UI/UX Daily-Watching Overhaul & AniList Dual-Provider** (18 Desember 2026):
   - **Problem**: Audit menyeluruh menemukan bug regex (`NCOP BD - 02` selalu jatuh ke `01`, `One Piece 1080p` terbaca Ep `1080`), CSS cascade `animation-fill-mode: both` yang mematikan efek hover 3D kartu, penulisan state non-atomik, celah path traversal pada endpoint lokal, 2 jendela MPV yang memutus IPC saat ganti episode, tidak adanya "Play Next" di Detail & kartu Home, Hero/sort `Recent` yang statis, `api.jikan.moe` yang sering timeout (membuat Frieren tanpa poster), serta monolit `src/App.tsx` (2.705 baris) & `vite.config.ts` (957 baris).
   - **Solution / State**: Backend diekstrak ke `server/episodeParser.ts` + `server/anideckApi.ts` dengan atomic state write (`.tmp` + `rename` + corrupt backup), path guard `isInsideDir`, single-window MPV IPC reuse, metadata dual-provider **AniList GraphQL (primary) + Jikan fallback** (`/api/search-anime`), serta 15 assert tests (`npm test`). Frontend dipecah ke `LibraryView`, `DetailView`, `Modals`, dan `src/lib/format.ts` dengan hover 3D aktif kembali (`backwards`), layout Detail rata tanpa *nested cards*, kartu episode clickable penuh + rak *Extras & Bonus* terpisah, pointer drag-scrubber + preview `MM:SS`, `lastWatchedAt` untuk Hero & sort `Recent`, serta Live MPV Remote Pill + keyboard shortcuts (`Space`, `←/→`, `Shift+→`, `Esc`).
+- [x] **Reset MPV Watch-Later Lock & Anideck Naked Cinema Redesign** (22 Desember 2026):
+  - **Problem**: Shortcut MPV yang tidak sengaja tertekan tersimpan permanen di `.watch_later/` (`panscan=1.0`, `sub-pos=103`, `sub-scale=0.7` pada Frieren Ep 37) karena `--save-position-on-quit` menyimpan seluruh properti default. Secara visual, UI masih penuh bingkai kartu, kotak tab, dan tombol 3D tebal.
+  - **Solution / State**: Seluruh 12 file `.watch_later/` lama dibersihkan (histori `anideck-state.json` tetap utuh) dan flag `--watch-later-options=start` ditambahkan di `server/anideckApi.ts` agar hanya timestamp yang disimpan. UI dirombak ke **Anideck Naked Cinema** (`#141414` + putih CTA + aksen garis `#E50914` tipis) lengkap dengan **4 ciri khas Anideck**: ambient blur poster lighting, **Episode Marathon Strip (`01`–`38`)**, **Naked Collector Telemetry** satu baris, dan **Floating Live MPV Cinema Dock** di tengah bawah — didukung animasi *compositor-only* (`transform` & `opacity`) dan transparent-to-solid header saat scroll.
 
 ---
 
@@ -83,7 +86,7 @@ npm run build
 
 | No | Judul Kanonikal | Alias | Posisi Episode | Menit Terakhir | Progres | Catatan |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **01** / 16 | **00:00** / 23:40 | 0 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
+| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **37** / 38 | **00:20** / 24:01 | 36 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
 | **2** | **86 - EIGHTY SIX** | Lapan Enam, Eighty Six, 86 | Eps **15** / 26 | **05:56** / 23:41 | 4 Eps Selesai | BD 1080p MKV 10-bit (Sub Indo ASS) — Part 1 & Part 2 |
 
 ### 🏆 2. Riwayat Tamat (Completed)
