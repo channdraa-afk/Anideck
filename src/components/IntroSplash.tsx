@@ -5,8 +5,8 @@ interface IntroSplashProps {
   onDone: () => void;
 }
 
-const REVEAL_START_MS = 1400;
-const DONE_MS = 1980;
+const REVEAL_START_MS = 2700;
+const DONE_MS = 3480;
 
 export const IntroSplash: React.FC<IntroSplashProps> = ({ onRevealStart, onDone }) => {
   const revealedRef = useRef(false);
