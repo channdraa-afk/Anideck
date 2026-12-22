@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import type { AnimeEntry, EpisodeFile, LiveMpvState } from '../src/types/anime.ts';
+import { formatTime } from '../src/lib/format.ts';
 import { getMainEpisodes, isInsideDir, scanAnimeFolderOnDisk } from './episodeParser.ts';
 
 const ROOT_DIR = process.cwd();
@@ -73,7 +74,37 @@ const metadataQueue: string[] = [];
 const failedSyncAt = new Map<string, number>();
 let metadataQueueRunning = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSyncDocs = false;
 let writeChain: Promise<void> = Promise.resolve();
+
+function getPosterFileName(animeId: string): string {
+  return `${animeId.replace(/[^a-z0-9-_]/gi, '_')}.jpg`;
+}
+
+export function buildMpvArgs(opts: {
+  ipcPipe: string;
+  watchLaterDir: string;
+  startSec: number;
+  fullPath: string;
+}): string[] {
+  const safeStart =
+    typeof opts.startSec === 'number' && Number.isFinite(opts.startSec) && opts.startSec > 0
+      ? Math.floor(opts.startSec)
+      : 0;
+  return [
+    `--input-ipc-server=${opts.ipcPipe}`,
+    '--fs',
+    '--focus-on=all',
+    '--save-position-on-quit',
+    '--watch-later-options=start',
+    `--watch-later-directory=${opts.watchLaterDir}`,
+    '--write-filename-in-watch-later-config',
+    `--start=${safeStart}`,
+    // '--' stops filenames starting with '-' from being parsed as MPV options
+    '--',
+    opts.fullPath,
+  ];
+}
 
 function ensureDirectories() {
   if (!fs.existsSync(ANIME_DIR)) fs.mkdirSync(ANIME_DIR, { recursive: true });
@@ -109,32 +140,37 @@ function loadState(): { animes: AnimeEntry[] } {
   return memoryState;
 }
 
-function flushStateToDisk(state: { animes: AnimeEntry[] }): Promise<void> {
+function flushStateToDisk(state: { animes: AnimeEntry[] }, syncDocs = true): Promise<void> {
   const snapshot = JSON.stringify(state, null, 2);
   writeChain = writeChain
     .then(async () => {
       const tmpFile = `${STATE_FILE}.tmp`;
       await fs.promises.writeFile(tmpFile, snapshot, 'utf-8');
       await fs.promises.rename(tmpFile, STATE_FILE);
-      await syncMarkdownLedger(state);
+      if (syncDocs) await syncMarkdownLedger(state);
     })
     .catch(() => {});
   return writeChain;
 }
 
-function saveState(state: { animes: AnimeEntry[] }, immediate = false) {
+function saveState(state: { animes: AnimeEntry[] }, immediate = false, syncDocs = true) {
   memoryState = state;
+  pendingSyncDocs = pendingSyncDocs || syncDocs;
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
   if (immediate) {
-    flushStateToDisk(state);
+    const shouldSyncDocs = pendingSyncDocs;
+    pendingSyncDocs = false;
+    flushStateToDisk(state, shouldSyncDocs);
     return;
   }
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    flushStateToDisk(state);
+    const shouldSyncDocs = pendingSyncDocs;
+    pendingSyncDocs = false;
+    flushStateToDisk(state, shouldSyncDocs);
   }, 150);
 }
 
@@ -154,7 +190,7 @@ async function downloadPosterToLocal(
 ): Promise<string | null> {
   try {
     ensureDirectories();
-    const safeFile = `${animeId.replace(/[^a-z0-9-_]/gi, '_')}.jpg`;
+    const safeFile = getPosterFileName(animeId);
     const localPath = path.join(POSTERS_DIR, safeFile);
     if (!forceOverwrite && fs.existsSync(localPath) && fs.statSync(localPath).size > 1000) {
       return `/api/poster/${safeFile}`;
@@ -247,7 +283,7 @@ async function ensureLocalPosterAndMetadata(
 ): Promise<boolean> {
   if (syncingIds.has(anime.id)) return false;
   ensureDirectories();
-  const safeFile = `${anime.id.replace(/[^a-z0-9-_]/gi, '_')}.jpg`;
+  const safeFile = getPosterFileName(anime.id);
   const localPath = path.join(POSTERS_DIR, safeFile);
 
   if (!forceOverwrite && fs.existsSync(localPath) && fs.statSync(localPath).size > 1000) {
@@ -313,7 +349,7 @@ async function ensureLocalPosterAndMetadata(
 function enqueueMetadataSync(animes: AnimeEntry[], force = false) {
   const now = Date.now();
   for (const anime of animes) {
-    const safeFile = `${anime.id.replace(/[^a-z0-9-_]/gi, '_')}.jpg`;
+    const safeFile = getPosterFileName(anime.id);
     const localPath = path.join(POSTERS_DIR, safeFile);
     const hasLocalPoster = fs.existsSync(localPath) && fs.statSync(localPath).size > 1000;
     const needsMeta = !hasLocalPoster || !anime.posterUrl?.startsWith('/api/poster/');
@@ -350,13 +386,6 @@ function enqueueMetadataSync(animes: AnimeEntry[], force = false) {
   })();
 }
 
-function formatMMSS(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-}
-
 async function syncMarkdownLedger(state: { animes: AnimeEntry[] }) {
   try {
     if (!fs.existsSync(DOCS_FILE)) return;
@@ -377,7 +406,7 @@ async function syncMarkdownLedger(state: { animes: AnimeEntry[] }) {
         ? watching
             .map(
               (a, i) =>
-                `| **${i + 1}** | **${a.title}** | ${a.aliases.join(', ') || '-'} | Eps **${a.currentEpisodeLabel}** / ${a.totalEpisodes || '?'} | **${formatMMSS(a.currentSeconds)}** / ${formatMMSS(a.durationSeconds)} | ${a.watchedEpisodes.length} Eps Selesai | ${a.notes || '-'} |`
+                `| **${i + 1}** | **${a.title}** | ${a.aliases.join(', ') || '-'} | Eps **${a.currentEpisodeLabel}** / ${a.totalEpisodes || '?'} | **${formatTime(a.currentSeconds)}** / ${formatTime(a.durationSeconds)} | ${a.watchedEpisodes.length} Eps Selesai | ${a.notes || '-'} |`
             )
             .join('\n')
         : '| - | *(Belum ada anime yang sedang ditonton)* | - | - | - | - | - |';
@@ -407,7 +436,7 @@ async function syncMarkdownLedger(state: { animes: AnimeEntry[] }) {
         ? onHold
             .map(
               (a, i) =>
-                `| **${i + 1}** | **${a.title}** | Eps ${a.currentEpisodeLabel} (${formatMMSS(a.currentSeconds)}) | ${a.notes || '-'} |`
+                `| **${i + 1}** | **${a.title}** | Eps ${a.currentEpisodeLabel} (${formatTime(a.currentSeconds)}) | ${a.notes || '-'} |`
             )
             .join('\n')
         : '| - | *(Kosong)* | - | - |';
@@ -520,55 +549,57 @@ function autoDiscoverFolders(state: { animes: AnimeEntry[] }, forceRescan = fals
   return changed;
 }
 
-function queryMpvProperty(property: string): Promise<unknown> {
+function runMpvIpc(command: unknown[]): Promise<{ ok: boolean; data: unknown }> {
+  const requestId = 1;
   return new Promise((resolve) => {
+    let settled = false;
+    let buffer = '';
     const client = net.connect(IPC_PIPE, () => {
-      const cmd = JSON.stringify({ command: ['get_property', property] }) + '\n';
-      client.write(cmd);
+      client.write(JSON.stringify({ command, request_id: requestId }) + '\n');
     });
-    let resolved = false;
-    client.on('data', (chunk) => {
-      if (resolved) return;
-      resolved = true;
-      try {
-        const lines = chunk.toString().trim().split('\n');
-        const parsed = JSON.parse(lines[0]);
-        resolve(parsed.error === 'success' ? parsed.data : null);
-      } catch {
-        resolve(null);
-      }
-      client.end();
-    });
-    client.on('error', () => {
-      if (!resolved) {
-        resolved = true;
-        resolve(null);
-      }
-    });
-    setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        client.destroy();
-        resolve(null);
-      }
+
+    const timer = setTimeout(() => {
+      finish({ ok: false, data: null });
     }, 350);
+
+    const finish = (result: { ok: boolean; data: unknown }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      client.destroy();
+      resolve(result);
+    };
+
+    client.on('data', (chunk) => {
+      buffer += chunk.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed.request_id === requestId || parsed.error !== undefined) {
+            finish({ ok: parsed.error === 'success', data: parsed.data ?? null });
+            return;
+          }
+        } catch {
+          // Wait for remaining JSON bytes
+        }
+      }
+    });
+    client.on('error', () => finish({ ok: false, data: null }));
+    client.on('close', () => finish({ ok: false, data: null }));
   });
 }
 
-function sendMpvCommand(command: unknown[]): Promise<boolean> {
-  return new Promise((resolve) => {
-    const client = net.connect(IPC_PIPE, () => {
-      const cmd = JSON.stringify({ command }) + '\n';
-      client.write(cmd);
-      client.end();
-      resolve(true);
-    });
-    client.on('error', () => resolve(false));
-    setTimeout(() => {
-      client.destroy();
-      resolve(false);
-    }, 350);
-  });
+async function queryMpvProperty(property: string): Promise<unknown> {
+  const res = await runMpvIpc(['get_property', property]);
+  return res.ok ? res.data : null;
+}
+
+async function sendMpvCommand(command: unknown[]): Promise<boolean> {
+  const res = await runMpvIpc(command);
+  return res.ok;
 }
 
 function isSafeAnimeFile(targetPath: string): boolean {
@@ -697,6 +728,7 @@ export function anideckLocalApi(): Plugin {
                   seconds: liveMpv.seconds,
                   duration: liveMpv.duration,
                 };
+                let markedWatched = false;
                 if (
                   !isBonusFile &&
                   liveMpv.duration > 60 &&
@@ -704,8 +736,10 @@ export function anideckLocalApi(): Plugin {
                   !anime.watchedEpisodes.includes(liveMpv.episodeLabel)
                 ) {
                   anime.watchedEpisodes.push(liveMpv.episodeLabel);
+                  markedWatched = true;
                 }
-                saveState(state);
+                // Skip rewriting DOKUMENTASI.md on every 2s timestamp tick; sync on watched milestones & exit
+                saveState(state, false, markedWatched);
               }
             } else {
               missedMpvPolls++;
@@ -723,6 +757,12 @@ export function anideckLocalApi(): Plugin {
         // POST /api/play -> Reuse active MPV window over IPC when open, or spawn a clean single session
         if (req.url === '/api/play' && req.method === 'POST') {
           const { animeId, episodeLabel, fullPath, startSeconds } = await readBody();
+          if (typeof episodeLabel !== 'string' || !episodeLabel.trim()) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: 'Label episode tidak valid.' }));
+            return;
+          }
+          const cleanEpLabel = episodeLabel.trim();
           if (typeof fullPath !== 'string' || !isSafeAnimeFile(fullPath)) {
             res.statusCode = 403;
             res.end(JSON.stringify({ error: 'Path video harus berada di dalam folder anime/.' }));
@@ -746,26 +786,64 @@ export function anideckLocalApi(): Plugin {
           const state = loadState();
           const anime = state.animes.find((a) => a.id === animeId);
           const knownDuration =
-            anime?.episodeProgress?.[episodeLabel]?.duration || anime?.durationSeconds || 1420;
-
-          if (anime) {
-            anime.lastWatchedAt = new Date().toISOString();
-            if (anime.status === 'plan') anime.status = 'watching';
-            anime.currentEpisodeLabel = episodeLabel;
-            const parsedNum = parseFloat(episodeLabel);
-            if (!Number.isNaN(parsedNum)) anime.currentEpisode = parsedNum;
-            anime.currentSeconds = startSec;
-            anime.durationSeconds = knownDuration;
-            saveState(state);
-          }
+            anime?.episodeProgress?.[cleanEpLabel]?.duration || anime?.durationSeconds || 1420;
 
           // Try loading directly inside existing MPV window so episode switches never stack windows or drop IPC
           let reusedWindow = false;
           if (liveMpv.active) {
-            await sendMpvCommand(['set_property', 'start', startSec > 5 ? String(startSec) : 'none']);
+            await sendMpvCommand(['set_property', 'start', String(startSec)]);
             reusedWindow = await sendMpvCommand(['loadfile', fullPath, 'replace']);
             if (reusedWindow) {
-              await sendMpvCommand(['set_property', 'pause', false]);
+              await Promise.all([
+                sendMpvCommand(['set_property', 'window-minimized', false]),
+                sendMpvCommand(['set_property', 'fullscreen', true]),
+                sendMpvCommand(['set_property', 'pause', false]),
+              ]);
+            }
+          }
+
+          if (!reusedWindow) {
+            const mpvBin = resolveMpvBinary();
+            const args = buildMpvArgs({
+              ipcPipe: IPC_PIPE,
+              watchLaterDir: WATCH_LATER_DIR,
+              startSec,
+              fullPath,
+            });
+
+            const mySession = ++activePlaySession;
+            try {
+              const child = spawn(mpvBin, args, {
+                detached: true,
+                stdio: 'ignore',
+              });
+
+              child.on('error', (err) => {
+                console.error('Failed to launch MPV:', err.message);
+                if (mySession === activePlaySession) {
+                  liveMpv.active = false;
+                  liveMpv.paused = false;
+                }
+              });
+
+              child.on('exit', () => {
+                if (mySession === activePlaySession) {
+                  liveMpv.active = false;
+                  liveMpv.paused = false;
+                  saveState(loadState(), true);
+                }
+              });
+
+              child.unref();
+            } catch (err) {
+              res.statusCode = 500;
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: `Failed to launch MPV: ${(err as Error).message}`,
+                })
+              );
+              return;
             }
           }
 
@@ -773,43 +851,22 @@ export function anideckLocalApi(): Plugin {
           liveMpv = {
             active: true,
             animeId,
-            episodeLabel,
+            episodeLabel: cleanEpLabel,
             fileName: path.basename(fullPath),
             seconds: startSec,
             duration: knownDuration,
             paused: false,
           };
 
-          if (!reusedWindow) {
-            const mpvBin = resolveMpvBinary();
-            const args = [
-              `--input-ipc-server=${IPC_PIPE}`,
-              '--save-position-on-quit',
-              '--watch-later-options=start',
-              `--watch-later-directory=${WATCH_LATER_DIR}`,
-              '--write-filename-in-watch-later-config',
-            ];
-            if (startSec > 5) {
-              args.push(`--start=${startSec}`);
-            }
-            // '--' stops filenames starting with '-' from being parsed as MPV options
-            args.push('--', fullPath);
-
-            const mySession = ++activePlaySession;
-            const child = spawn(mpvBin, args, {
-              detached: true,
-              stdio: 'ignore',
-            });
-
-            child.on('exit', () => {
-              if (mySession === activePlaySession) {
-                liveMpv.active = false;
-                liveMpv.paused = false;
-                saveState(loadState(), true);
-              }
-            });
-
-            child.unref();
+          if (anime) {
+            anime.lastWatchedAt = new Date().toISOString();
+            if (anime.status === 'plan') anime.status = 'watching';
+            anime.currentEpisodeLabel = cleanEpLabel;
+            const parsedNum = parseFloat(cleanEpLabel);
+            if (!Number.isNaN(parsedNum)) anime.currentEpisode = parsedNum;
+            anime.currentSeconds = startSec;
+            anime.durationSeconds = knownDuration;
+            saveState(state);
           }
 
           res.end(JSON.stringify({ ok: true, liveMpv, reusedWindow }));
@@ -920,13 +977,25 @@ export function anideckLocalApi(): Plugin {
 
           let deletedCount = 0;
           let freedMB = 0;
+          const lockedFiles: string[] = [];
           const files = anime.folderName ? scanAnimeFolder(anime.folderName, true) : [];
 
           if (mode === 'single' && typeof fullPath === 'string') {
             if (isSafeAnimeFile(fullPath) && fs.existsSync(fullPath)) {
               const stat = fs.statSync(fullPath);
+              try {
+                fs.unlinkSync(fullPath);
+              } catch {
+                res.statusCode = 409;
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: 'File sedang dipakai MPV. Tutup MPV dulu sebelum menghapus.',
+                  })
+                );
+                return;
+              }
               freedMB = Math.round((stat.size / (1024 * 1024)) * 10) / 10;
-              fs.unlinkSync(fullPath);
               deletedCount = 1;
               const targetFile = files.find((f) => path.resolve(f.fullPath) === path.resolve(fullPath));
               if (
@@ -941,20 +1010,39 @@ export function anideckLocalApi(): Plugin {
             const watchedSet = new Set(anime.watchedEpisodes || []);
             for (const f of files) {
               if (watchedSet.has(f.episodeLabel) && isSafeAnimeFile(f.fullPath) && fs.existsSync(f.fullPath)) {
-                freedMB += f.sizeMB || 0;
-                fs.unlinkSync(f.fullPath);
-                deletedCount++;
+                try {
+                  fs.unlinkSync(f.fullPath);
+                  freedMB += f.sizeMB || 0;
+                  deletedCount++;
+                } catch {
+                  lockedFiles.push(f.fileName);
+                }
               }
             }
           } else {
             for (const f of files) {
               if (isSafeAnimeFile(f.fullPath) && fs.existsSync(f.fullPath)) {
-                freedMB += f.sizeMB || 0;
-                fs.unlinkSync(f.fullPath);
-                deletedCount++;
+                try {
+                  fs.unlinkSync(f.fullPath);
+                  freedMB += f.sizeMB || 0;
+                  deletedCount++;
+                } catch {
+                  lockedFiles.push(f.fileName);
+                }
               }
             }
-            if (anime.folderName) {
+            if (lockedFiles.length > 0 && deletedCount === 0) {
+              res.statusCode = 409;
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: 'File sedang dipakai MPV. Tutup MPV dulu sebelum membersihkan.',
+                  lockedFiles,
+                })
+              );
+              return;
+            }
+            if (anime.folderName && lockedFiles.length === 0) {
               const seriesDir = path.join(ANIME_DIR, anime.folderName);
               if (isSafeAnimeFile(seriesDir) && fs.existsSync(seriesDir)) {
                 try {
@@ -995,6 +1083,7 @@ export function anideckLocalApi(): Plugin {
               ok: true,
               deletedCount,
               freedMB: Math.round(freedMB),
+              lockedFiles,
               anime,
             })
           );

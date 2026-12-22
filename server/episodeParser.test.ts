@@ -8,6 +8,7 @@ import {
   sortAndDisambiguateEpisodes,
 } from './episodeParser.ts';
 import { deduplicateJikanParts, parseSafeInt } from '../src/lib/format.ts';
+import { buildMpvArgs } from './anideckApi.ts';
 
 // 1. Bonus files with multiple numbers must never collide on "01"
 assert.deepEqual(parseEpisodeFromFilename('[Kusonime] Sousou no Frieren NCOP BD - 01.mkv'), {
@@ -96,4 +97,25 @@ assert.equal(parseSafeInt('', 0, 59), 0);
 assert.equal(parseSafeInt('abc', 0, 59), 0);
 assert.equal(parseSafeInt('95', 0, 59), 59);
 
-console.log('PASS: episodeParser, path guards & format assertions passed (15 checks).');
+// 7. MPV launch args always include fullscreen, focus-on=all, explicit --start, and '--' guard
+const startZeroArgs = buildMpvArgs({
+  ipcPipe: '\\\\.\\pipe\\test',
+  watchLaterDir: 'C:\\wl',
+  startSec: 0,
+  fullPath: 'C:\\anime\\-weird.mkv',
+});
+assert.equal(startZeroArgs.includes('--fs'), true);
+assert.equal(startZeroArgs.includes('--focus-on=all'), true);
+assert.equal(startZeroArgs.includes('--start=0'), true);
+assert.equal(startZeroArgs[startZeroArgs.length - 2], '--');
+assert.equal(startZeroArgs[startZeroArgs.length - 1], 'C:\\anime\\-weird.mkv');
+
+const resumeArgs = buildMpvArgs({
+  ipcPipe: '\\\\.\\pipe\\test',
+  watchLaterDir: 'C:\\wl',
+  startSec: 125.9,
+  fullPath: 'C:\\anime\\ep02.mkv',
+});
+assert.equal(resumeArgs.includes('--start=125'), true);
+
+console.log('PASS: episodeParser, path guards, format & MPV arg assertions passed (22 checks).');

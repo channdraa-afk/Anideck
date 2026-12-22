@@ -79,6 +79,9 @@ npm run build
 - [x] **IntroSplash Cinema Logo Reveal, Ambient Breathing Glow & Poster Slipcase Sheen** (22 Desember 2026):
   - **Problem**: Saat aplikasi dibuka, layar langsung menampilkan beranda tanpa momen pembuka khas bioskop, dan ambient backdrop serta kartu poster terasa statis setelah animasi masuk selesai.
   - **Solution / State**: Ditambahkan `src/components/IntroSplash.tsx` (`~3.45s`, 0 dependensi, tanpa audio autoplay): monogram SVG `"A"` stroke-draw + pita merah `#E50914`, slit-unfold wordmark `Anideck` (`clip-path`), sapuan sinar crimson `2px` + white glint, tagline `LOCAL ANIME · MPV COCKPIT`, jeda *hold*, lalu zoom-through exit (`scale(1.65)`) yang memicu ulang animasi Hero via `heroRevealKey`. Tampil sekali per sesi (`sessionStorage` `anideck_intro_seen`), bisa di-skip (klik / `Esc` / `Space` / `Enter`), menghormati `prefers-reduced-motion`, dan bisa diputar ulang kapan saja via **`Shift + Click`** logo `Anideck`. Ditambahkan `.billboard-breathe` (`scale 1.02 ↔ 1.09`, `18s` alternate) di Library & Detail serta `.poster-sheen` kilau diagonal saat hover poster.
+- [x] **MPV Fullscreen/Focus & Ponytail Backend Hardening** (23 Desember 2026):
+  - **Problem**: MPV selalu terbuka windowed (tanpa `--fs`), tidak langsung fokus/restore saat reuse jendela aktif, tombol `From 00:00` kalah oleh `.watch_later` karena `--start=0` tidak dikirim, `spawn` tanpa handler `'error'`, timer IPC tidak dibersihkan dan `sendMpvCommand` tidak menunggu balasan JSON MPV, `fs.unlinkSync` gagal tanpa tangkapan bila file terkunci MPV, serta `DOKUMENTASI.md` ditulis ulang setiap 2 detik saat polling `/api/mpv-status`.
+  - **Solution / State**: Diekstrak `buildMpvArgs()` (`--fs`, `--focus-on=all`, selalu `--start=<n>`, pemisah `--`), reuse window mengirim `window-minimized=false` & `fullscreen=true`, validasi `episodeLabel` + `child.on('error')`, state disimpan setelah launch/reuse berjalan, `runMpvIpc()` membersihkan timer & menunggu `request_id`/`error === 'success'`, `POST /api/delete-videos` menangkap file terkunci (`409` + `lockedFiles`), `saveState(..., syncDocs)` melewati penulisan `DOKUMENTASI.md` pada tick detik biasa, duplikasi `formatMMSS`/sanitizer poster dihapus, dan 7 assert test `buildMpvArgs` ditambahkan (`22` checks total). *(Blind `--ontop` pulse sengaja dilewati agar Alt+Tab tetap aman.)*
 
 ---
 
@@ -89,7 +92,7 @@ npm run build
 
 | No | Judul Kanonikal | Alias | Posisi Episode | Menit Terakhir | Progres | Catatan |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **37** / 38 | **00:20** / 24:01 | 36 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
+| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **37** / 38 | **00:26** / 24:01 | 36 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
 | **2** | **86 - EIGHTY SIX** | Lapan Enam, Eighty Six, 86 | Eps **15** / 26 | **05:56** / 23:41 | 4 Eps Selesai | BD 1080p MKV 10-bit (Sub Indo ASS) — Part 1 & Part 2 |
 
 ### 🏆 2. Riwayat Tamat (Completed)
