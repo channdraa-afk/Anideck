@@ -95,14 +95,14 @@ npm run build
 
 | No | Judul Kanonikal | Alias | Posisi Episode | Menit Terakhir | Progres | Catatan |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Frieren: Beyond Journey’s End** | Frieren, Sousou no Frieren | Eps **38** / 38 | **00:00** / 23:40 | 37 Eps Selesai | Terdeteksi otomatis dari folder anime/ |
+| **1** | **A Place Further Than the Universe** | Sora yori mo Tooi Basho, Yorimoi, Expedsi Kutub Selatan | Eps **01** / 13 | **00:00** / 23:40 | 0 Eps Selesai | BD 1080p MKV — 13 Eps + NCOP/NCED |
 | **2** | **86 - EIGHTY SIX** | Lapan Enam, Eighty Six, 86 | Eps **15** / 26 | **05:56** / 23:41 | 4 Eps Selesai | BD 1080p MKV 10-bit (Sub Indo ASS) — Part 1 & Part 2 |
 
 ### 🏆 2. Riwayat Tamat (Completed)
 
 | No | Judul Kanonikal | Total Episode | Tanggal Tamat | Rating Pribadi | Ulasan / Catatan |
 | :---: | :--- | :---: | :---: | :---: | :--- |
-| - | *(Belum ada entri tamat)* | - | - | - | - |
+| **1** | **Frieren: Beyond Journey’s End** | 38 Eps | 2026-12-23 | - | Terdeteksi otomatis dari folder anime/ |
 
 ### 📋 3. Rencana Tonton (Plan to Watch)
 
